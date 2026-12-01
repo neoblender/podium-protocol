@@ -1,0 +1,15 @@
+{
+  "name": "podium-protocol",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Podium Protocol by Cadence Clinical — Study Design Engine, Precedent Pressure-Check, Forced-Decision Comment Adjudication, SoA QC & Blueprint Spine",
+  "scripts": {
+    "build": "rm -rf public && mkdir -p public && cp index.html styles.css manifest.webmanifest public/ && cp -R js icons public/"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "@netlify/database": "latest",
+    "@netlify/functions": "^5.2.0"
+  }
+}

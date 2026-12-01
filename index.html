@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Podium Protocol — Study Design, Adjudication &amp; Blueprint Engine | Cadence Clinical</title>
+  <meta name="description" content="Podium Protocol by Cadence Clinical: Live precedent study design pressure-check, forced-decision comment adjudication, amendment stress-testing, SoA-vs-body QC, and 1-click Study Blueprint handoff." />
+  <meta name="theme-color" content="#0F1B2D" />
+  <link rel="icon" type="image/svg+xml" href="icons/cadence-icon-small-dark.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Global Busy Bar & Thinking Pill -->
+  <div id="global-busy-bar" class="global-busy-bar hidden" aria-hidden="true">
+    <svg class="global-busy-svg" viewBox="0 0 1000 4" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="ppBusyGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#17937B" />
+          <stop offset="50%" stop-color="#7FE7D0" />
+          <stop offset="100%" stop-color="#4F7DF9" />
+        </linearGradient>
+      </defs>
+      <rect class="global-busy-runner" x="-300" y="0" width="320" height="4" rx="2" fill="url(#ppBusyGrad)" />
+    </svg>
+  </div>
+  <div id="global-busy-pill" class="global-busy-pill hidden" role="status" aria-live="polite">
+    <span class="busy-spinner"></span>
+    <span id="global-busy-label">Working...</span>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- ====================================================================== -->
+  <!-- AUTHENTICATION GATE                                                    -->
+  <!-- ====================================================================== -->
+  <div id="auth-gate" class="auth-gate">
+    <div class="auth-shell">
+      <div class="auth-brand-pane">
+        <a href="https://cadenceclinical.com" target="_blank" rel="noopener" class="auth-logo-link">
+          <img src="icons/cadence-logo-dark.svg" alt="Cadence Clinical" class="auth-logo-img" />
+        </a>
+        <div class="auth-product-kicker">PODIUM PROTOCOL &middot; UPSTREAM BLUEPRINT ENGINE</div>
+        <h1 class="auth-hero-title">From Precedent Pressure-Check to Locked Protocol Blueprint.</h1>
+        <p class="auth-hero-sub">
+          Research comparable trials and approval outcomes, force clean comment adjudication on a live countdown to lock, stress-test against avoidable amendments, reconcile your SoA against protocol text, and push a ready-to-execute Study Blueprint straight into <strong>Podium Activate</strong>.
+        </p>
+
+        <div class="auth-pipeline-pills">
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">01</span> Design Engine &amp; Precedent</div>
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">02</span> Forced-Decision Queue</div>
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">03</span> Amendment Stress-Test</div>
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">04</span> SoA vs. Body Final QC</div>
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">05</span> 1-Click Activate Handoff</div>
+        </div>
+
+        <div class="auth-security-foot">
+          Multi-Sponsor Protocol Isolation &middot; Native Browser <code>.docx</code> Parsing &middot; Powered by Claude Opus 5.5
+        </div>
+      </div>
+
+      <div class="auth-card-pane">
+        <div id="auth-card-inner" class="auth-card">
+          <!-- Rendered dynamically by js/app.js (Login / First-Time Admin Setup / Invite Onboarding) -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MAIN APPLICATION WORKSPACE                                             -->
+  <!-- ====================================================================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <img src="icons/cadence-logo-dark.svg" alt="Cadence Clinical" class="sidebar-logo" />
+        <div class="sidebar-product-row">
+          <span class="sidebar-product-badge">PODIUM PROTOCOL</span>
+          <span id="env-mode-badge" class="env-mode-badge">LIVE</span>
+        </div>
+      </div>
+
+      <!-- Active Protocol Selector -->
+      <div class="sidebar-proto-box">
+        <div class="sidebar-proto-header">
+          <span class="sidebar-section-label">ACTIVE PROTOCOL</span>
+          <button id="btn-new-protocol" class="btn-mini-accent" title="Create New Protocol Workspace">+ New</button>
+        </div>
+        <select id="protocol-selector" class="protocol-select" aria-label="Select Active Protocol"></select>
+        <div id="sidebar-proto-meta" class="sidebar-proto-meta"></div>
+      </div>
+
+      <!-- 5-Stage Protocol Pipeline Navigation -->
+      <div class="sidebar-nav-group">
+        <div class="sidebar-section-label">5-STAGE PROTOCOL WORKFLOW</div>
+        <nav id="pipeline-nav" class="sidebar-nav">
+          <button class="nav-btn active" data-view="design">
+            <span class="nav-step-badge">1</span>
+            <span class="nav-btn-text">
+              <strong>Design Engine</strong>
+              <small>Precedent &amp; Pressure-Check</small>
+            </span>
+          </button>
+          <button class="nav-btn" data-view="decisions">
+            <span class="nav-step-badge">2</span>
+            <span class="nav-btn-text">
+              <strong>Decision Queue</strong>
+              <small>Adjudication &amp; Lock Timer</small>
+            </span>
+            <span id="badge-open-decisions" class="nav-count-pill">0</span>
+          </button>
+          <button class="nav-btn" data-view="stress">
+            <span class="nav-step-badge">3</span>
+            <span class="nav-btn-text">
+              <strong>Stress Test &amp; SoA</strong>
+              <small>Amendment-Proofing Matrix</small>
+            </span>
+          </button>
+          <button class="nav-btn" data-view="qc">
+            <span class="nav-step-badge">4</span>
+            <span class="nav-btn-text">
+              <strong>Final QC &amp; Format</strong>
+              <small>SoA vs. Body Cross-Check</small>
+            </span>
+            <span id="badge-open-qc" class="nav-count-pill warn">0</span>
+          </button>
+          <button class="nav-btn" data-view="blueprint">
+            <span class="nav-step-badge">5</span>
+            <span class="nav-btn-text">
+              <strong>Blueprint &amp; Handoff</strong>
+              <small>Push to Podium Activate</small>
+            </span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Intelligence & Governance Tools -->
+      <div class="sidebar-nav-group">
+        <div class="sidebar-section-label">GOVERNANCE &amp; CO-PILOT</div>
+        <nav class="sidebar-nav secondary-nav">
+          <button class="nav-btn" data-view="copilot">
+            <span class="nav-icon">✨</span>
+            <span class="nav-btn-text"><strong>Protocol AI Co-Pilot</strong></span>
+          </button>
+          <button class="nav-btn" data-view="audit">
+            <span class="nav-icon">📜</span>
+            <span class="nav-btn-text"><strong>Decision Audit Log</strong></span>
+          </button>
+          <button id="nav-admin-btn" class="nav-btn hidden" data-view="admin">
+            <span class="nav-icon">🛡️</span>
+            <span class="nav-btn-text"><strong>Admin &amp; Access</strong></span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Connected Suite Switcher + User Footer -->
+      <div class="sidebar-footer">
+        <a id="sidebar-activate-link" href="https://sitepulse-ssu.netlify.app" target="_blank" rel="noopener" class="suite-switch-card">
+          <span class="suite-switch-dot"></span>
+          <div>
+            <div class="suite-switch-title">Open Podium Activate &rarr;</div>
+            <div class="suite-switch-sub">Downstream SSU Execution</div>
+          </div>
+        </a>
+
+        <div class="user-chip-row">
+          <div class="user-avatar" id="user-avatar">AM</div>
+          <div class="user-meta">
+            <div id="user-name" class="user-name">Alex Morgan</div>
+            <div id="user-role" class="user-role">Admin</div>
+          </div>
+          <button id="btn-logout" class="btn-icon-ghost" title="Sign Out">Sign Out</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="main-column">
+      <!-- Top Countdown-to-Lock Telemetry Header -->
+      <header id="protocol-topbar" class="protocol-topbar">
+        <!-- Rendered dynamically by js/app.js -->
+      </header>
+
+      <!-- Active View Container -->
+      <main id="view-container" class="view-container">
+        <!-- Rendered dynamically by js/app.js -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Generic Modal Backdrop -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="modal-dialog" class="modal-dialog"></div>
+  </div>
+
+  <script src="js/sampleProtocols.js"></script>
+  <script src="js/docxParser.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
