@@ -177,7 +177,7 @@ window.PP_API = (function () {
     localStorage.removeItem(LOCAL_SESSION_KEY);
   }
 
-  const CADENCE_ADMIN_URL = 'https://cadence-admin.netlify.app';
+  const CADENCE_ADMIN_URL = 'https://cadenceclinical-admin.netlify.app';
 
   async function exchangeHandoff(token) {
     if (mode === 'netlify') {
