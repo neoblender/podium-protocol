@@ -6,6 +6,7 @@
   'use strict';
 
   const ACTIVATE_PROD_URL = 'https://sitepulse-ssu.netlify.app';
+  const SOURCE_PROD_URL = 'https://podium-source.netlify.app';
 
   const OWNER_ROLES = [
     'Medical Monitor',
@@ -2456,6 +2457,8 @@
       targetLpiDate: p.targetLpiDate || '',
       sampleSizeN: Number(p.sampleSizeN) || 200,
       primaryEndpoint: p.primaryEndpoint,
+      soa: p.soa,
+      eligibility: p.eligibility,
       operationalRequirements: ops,
       ssuCustomChecklistItems: customGates
     };
@@ -2468,13 +2471,14 @@
     container.innerHTML = `
       <div class="section-hero">
         <div>
-          <h1>6. Canonical Study Blueprint &amp; Handoff to Podium Activate</h1>
-          <p>Podium Protocol stays clean and modular — and feeds your locked study parameters, country footprint, and protocol-driven SSU gates directly into <strong>Podium Activate</strong> in one click.</p>
+          <h1>6. Canonical Study Blueprint &amp; Handoff to Podium Source / Activate</h1>
+          <p>File your finalized protocol into <strong>Podium Source</strong> (your TransCelerate DDF / CDISC USDM Study Repository alongside the Investigator's Brochure) — or push directly into <strong>Podium Activate</strong>.</p>
         </div>
         <div class="hero-actions">
           <button id="btn-copy-bp-json" class="btn btn-secondary">📋 Copy Blueprint JSON</button>
           <button id="btn-download-bp-json" class="btn btn-secondary">⬇ Download .json</button>
-          <button id="btn-push-activate" class="btn btn-cobalt">🚀 Launch &amp; Push to Podium Activate &rarr;</button>
+          <button id="btn-file-source" class="btn btn-primary">🗄️ File to Podium Source (USDM Hub) &rarr;</button>
+          <button id="btn-push-activate" class="btn btn-cobalt">🚀 Push to Podium Activate &rarr;</button>
         </div>
       </div>
 
@@ -2601,6 +2605,14 @@
       a.download = `${p.code}_Podium_Blueprint.json`;
       a.click();
       URL.revokeObjectURL(url);
+    });
+
+    container.querySelector('#btn-file-source')?.addEventListener('click', async () => {
+      const bp = buildCanonicalBlueprintPacket(p);
+      try { await navigator.clipboard.writeText(JSON.stringify(bp, null, 2)); } catch (e) {}
+      const encoded = toBase64UrlUtf8(bp);
+      window.open(`${SOURCE_PROD_URL}/?ingestBlueprint=${encodeURIComponent(encoded)}`, '_blank', 'noopener');
+      showToast('Filing locked Protocol Blueprint into Podium Source (USDM Hub)!');
     });
 
     container.querySelector('#btn-push-activate')?.addEventListener('click', async () => {
