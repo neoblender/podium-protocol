@@ -1159,6 +1159,76 @@ code {
   color: #78350F;
 }
 
+/* ==========================================================================
+   STEP 2: PROTOCOL SYNOPSIS (VENDOR RFP & SITE FEASIBILITY PACK)
+   ========================================================================== */
+.synopsis-doc-sheet {
+  background: #FFFFFF;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  margin-bottom: 22px;
+}
+.synopsis-watermark-bar {
+  background: linear-gradient(90deg, var(--navy-900) 0%, var(--navy-800) 100%);
+  color: #FFFFFF;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 3px solid var(--teal-500);
+}
+.synopsis-sheet-body {
+  padding: 26px 30px;
+}
+.synopsis-meta-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 22px;
+  font-size: 13px;
+}
+.synopsis-meta-table th {
+  width: 18%;
+  background: var(--bg-subtle);
+  color: var(--navy-900);
+  font-weight: 700;
+  text-align: left;
+  padding: 9px 12px;
+  border: 1px solid var(--border-light);
+}
+.synopsis-meta-table td {
+  width: 32%;
+  padding: 9px 12px;
+  border: 1px solid var(--border-light);
+  color: var(--text-primary);
+}
+.synopsis-sec-block {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-light);
+}
+.synopsis-sec-heading {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--teal-700);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vendor-scope-box {
+  background: #F0FDF9;
+  border: 1px solid rgba(23, 147, 123, 0.32);
+  border-radius: 12px;
+  padding: 14px 18px;
+}
+
 @media (max-width: 1024px) {
   .auth-shell { grid-template-columns: 1fr; }
   .app-shell { grid-template-columns: 1fr; }

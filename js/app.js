@@ -66,7 +66,9 @@
     decisionStatusFilter: 'all',
     parsedDocxFiles: [],
     copilotMessages: [],
-    designStreamStatus: ''
+    designStreamStatus: '',
+    synopsisExternalCleanMode: true,
+    synopsisEditing: false
   };
 
   // --------------------------------------------------------------------------
@@ -510,11 +512,13 @@
             <div class="lm-label">SoA &amp; Body QC</div>
             <div class="lm-val">${qcPct}% Ready</div>
           </div>
+          <button id="topbar-synopsis-btn" class="btn btn-secondary btn-sm" title="Generate or export Draft Protocol Synopsis at any point for Vendor RFPs &amp; Site Feasibility">📋 Output Synopsis</button>
           <button id="topbar-push-btn" class="btn btn-cobalt btn-sm">🚀 Handoff Blueprint &rarr;</button>
         </div>
       </div>
     `;
 
+    top.querySelector('#topbar-synopsis-btn')?.addEventListener('click', () => switchView('synopsis'));
     top.querySelector('#topbar-push-btn')?.addEventListener('click', () => switchView('blueprint'));
   }
 
@@ -536,6 +540,7 @@
 
     switch (state.activeView) {
       case 'design': renderDesignView(container, p); break;
+      case 'synopsis': renderSynopsisView(container, p); break;
       case 'decisions': renderDecisionsView(container, p); break;
       case 'stress': renderStressView(container, p); break;
       case 'qc': renderQcView(container, p); break;
@@ -564,7 +569,7 @@
         </div>
         <div class="hero-actions">
           ${canEdit() && bm.typicalPrimaryEndpoint ? `<button id="btn-apply-benchmarks" class="btn btn-secondary">✓ Adopt Benchmarks into Blueprint</button>` : ''}
-          <button id="btn-next-decisions" class="btn btn-navy">Next: Forced-Decision Queue &rarr;</button>
+          <button id="btn-next-synopsis" class="btn btn-navy">Next: Draft Protocol Synopsis &rarr;</button>
         </div>
       </div>
 
@@ -752,7 +757,7 @@
       </div>
     `;
 
-    container.querySelector('#btn-next-decisions')?.addEventListener('click', () => switchView('decisions'));
+    container.querySelector('#btn-next-synopsis')?.addEventListener('click', () => switchView('synopsis'));
 
     container.querySelector('#btn-run-design-engine')?.addEventListener('click', async () => {
       const indication = container.querySelector('#de-indication').value.trim();
@@ -845,7 +850,546 @@
   }
 
   // ==========================================================================
-  // STEP 2: FORCED-DECISION & COMMENT ADJUDICATION QUEUE
+  // STEP 2: PROTOCOL SYNOPSIS (DRAFT FOR VENDOR RFPs & SITE FEASIBILITY)
+  // ==========================================================================
+  function ensureSynopsisModel(p) {
+    if (!p.synopsis || !p.synopsis.rationale) {
+      const sampleMatch = window.PP_SAMPLES
+        ? window.PP_SAMPLES.getSampleProtocols().find((sp) => sp.id === p.id)
+        : null;
+      if (sampleMatch && sampleMatch.synopsis) {
+        p.synopsis = JSON.parse(JSON.stringify(sampleMatch.synopsis));
+      } else {
+        const ops = p.operationalRequirements || {};
+        const autoVendorNotes = [];
+        if (ops.centralImaging) autoVendorNotes.push('Central Imaging / BICR Vendor: Standardized tumor/imaging charter and site scanner qualification required.');
+        if (ops.coldChainMinus80) autoVendorNotes.push('Pharmacy & IP Depot: Requires -80°C ultra-low freezer storage and calibrated temperature excursion monitoring.');
+        if (ops.unblindedPharmacist) autoVendorNotes.push('Site Pharmacy Blinding: Dedicated unblinded pharmacist and unblinded monitor workflow required.');
+        if (ops.specialtyBiopsyLab) autoVendorNotes.push('Central Pathology & Biomarker Lab: Pre-assembled tissue/biospecimen collection kits and courier logistics.');
+        if (ops.ecoaProDevices) autoVendorNotes.push('eCOA / ePRO System: Patient device/BYOD provisioning and site coordinator training prior to FPI.');
+        if (ops.companionDiagnostic) autoVendorNotes.push('Companion / Investigational Diagnostic: Central assay turnaround time must fit screening window.');
+        if (!autoVendorNotes.length) autoVendorNotes.push('Standard safety central laboratory, IRT randomization, and EDC vendor setup.');
+
+        p.synopsis = {
+          rationale: (p.designEngine && p.designEngine.executiveSummary) || `Clinical evaluation of ${p.intervention || 'investigational therapy'} to address unmet medical need in ${p.indication || 'the target population'}.`,
+          studyDesignSummary: `Multicenter, ${p.phase || 'Phase II'} clinical study in patients with ${p.indication || 'target indication'}, comparing ${p.intervention || 'investigational product'} against ${p.controlArm || 'control'} across approximately ${p.targetSites || 35} sites in ${(p.plannedCountries || []).length || 4} countries.`,
+          primaryObjective: `To evaluate the clinical efficacy of ${p.intervention || 'study treatment'} in ${p.indication || 'patients'} as measured by ${p.primaryEndpoint || 'the primary endpoint'}.`,
+          secondaryObjectives: (p.secondaryEndpoints && p.secondaryEndpoints.length)
+            ? p.secondaryEndpoints.map((ep) => `To evaluate ${ep}.`)
+            : ['To characterize safety, tolerability, pharmacokinetics, and key secondary efficacy measures.'],
+          populationSummary: `Adult patients with confirmed ${p.indication || 'disease'} meeting all protocol eligibility criteria.`,
+          dosingAndArms: `Experimental Arm: ${p.intervention || 'Investigational regimen'}. Control / Comparator Arm: ${p.controlArm || 'Placebo / Standard of Care'}.`,
+          statisticalSummary: `Planned enrollment of approximately N = ${p.sampleSizeN || 180} patients across ${p.targetSites || 35} clinical sites.`,
+          vendorAndFeasibilityNotes: autoVendorNotes
+        };
+      }
+    }
+    return p.synopsis;
+  }
+
+  function cleanCriterionText(line, stripInternalTags) {
+    const raw = String(line || '');
+    if (!stripInternalTags) return raw;
+    return raw.replace(/\[CONTESTED\]\s*/gi, '').replace(/\[NOTE:[^\]]*\]/gi, '').trim();
+  }
+
+  function buildSynopsisExportHtml(p, cleanExternal) {
+    const syn = ensureSynopsisModel(p);
+    const soa = p.soa || { visits: [], rows: [], footnotes: {} };
+    const elig = p.eligibility || { inclusion: [], exclusion: [] };
+    const openDecs = (p.decisions || []).filter((d) => d.status !== 'resolved');
+    const totalBlood = (soa.visits || []).reduce((s, v) => s + (Number(v.bloodMl) || 0), 0);
+    const totalHours = (soa.visits || []).reduce((s, v) => s + (Number(v.patientHours) || 0), 0);
+    const watermark = p.status === 'Locked Blueprint'
+      ? 'LOCKED PROTOCOL SYNOPSIS — APPROVED FOR START-UP EXECUTION'
+      : (cleanExternal
+          ? 'CONFIDENTIAL DRAFT PROTOCOL SYNOPSIS — FOR VENDOR RFP & SITE FEASIBILITY USE'
+          : `INTERNAL WORKING SYNOPSIS (${openDecs.length} Open Decision(s) Pending Lock)`);
+
+    return `<!DOCTYPE html>
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="utf-8" />
+        <title>${esc(p.code)} — Protocol Synopsis</title>
+        <style>
+          body { font-family: Calibri, 'Segoe UI', Arial, sans-serif; color: #0F1B2D; line-height: 1.45; margin: 28px; font-size: 10.5pt; }
+          .banner { background: #0F1B2D; color: #FFFFFF; padding: 10pt 14pt; border-bottom: 3pt solid #17937B; margin-bottom: 14pt; }
+          .banner-kicker { color: #7FE7D0; font-size: 8.5pt; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
+          .banner-title { font-size: 16pt; font-weight: bold; margin: 4pt 0 2pt; }
+          h2 { color: #17937B; font-size: 12.5pt; border-bottom: 1pt solid #CBD5E1; padding-bottom: 3pt; margin-top: 16pt; margin-bottom: 7pt; text-transform: uppercase; }
+          table { border-collapse: collapse; width: 100%; margin: 8pt 0 12pt; font-size: 9.5pt; }
+          th { background: #0F1B2D; color: #FFFFFF; padding: 6pt 8pt; border: 1pt solid #CBD5E1; text-align: left; }
+          .meta-th { background: #F1F5F9; color: #0F1B2D; width: 20%; font-weight: bold; }
+          td { padding: 6pt 8pt; border: 1pt solid #CBD5E1; vertical-align: top; }
+          .scope-box { background: #F0FDF9; border: 1pt solid #17937B; padding: 9pt 12pt; margin-top: 10pt; }
+          @media print { body { margin: 12mm; } }
+        </style>
+      </head>
+      <body>
+        <div class="banner">
+          <div class="banner-kicker">${esc(watermark)}</div>
+          <div class="banner-title">${esc(p.code)}${p.studyName ? ' (' + esc(p.studyName) + ')' : ''} — Protocol Synopsis</div>
+          <div style="font-size:9.5pt;color:#CBD5E1;">${esc(p.title)}</div>
+        </div>
+
+        <table>
+          <tr><th class="meta-th">Sponsor</th><td>${esc(p.sponsor)}</td><th class="meta-th">Protocol Code / Version</th><td>${esc(p.code)} &middot; ${esc(p.version || 'Draft')}</td></tr>
+          <tr><th class="meta-th">Development Phase</th><td>${esc(p.phase)}</td><th class="meta-th">Therapeutic Area</th><td>${esc(p.therapeuticArea)} — ${esc(p.indication)}</td></tr>
+          <tr><th class="meta-th">Planned Sample Size</th><td>N = ${esc(p.sampleSizeN)}</td><th class="meta-th">Target Sites &amp; Countries</th><td>${esc(p.targetSites)} sites across ${(p.plannedCountries || []).length} countries (${esc((p.plannedCountries || []).join(', '))})</td></tr>
+          <tr><th class="meta-th">Investigational Product</th><td>${esc(p.intervention)}</td><th class="meta-th">Comparator / Control</th><td>${esc(p.controlArm)}</td></tr>
+          <tr><th class="meta-th">Treatment Duration</th><td>${esc(p.treatmentDurationWeeks || 'Per protocol')} weeks</td><th class="meta-th">Cumulative Visit Burden</th><td>~${totalHours.toFixed(1)} clinic hrs &middot; ~${totalBlood} mL total blood volume</td></tr>
+        </table>
+
+        <h2>1. Study Rationale &amp; Overall Study Design</h2>
+        <p><strong>Clinical Rationale:</strong> ${esc(syn.rationale)}</p>
+        <p><strong>Study Design &amp; Stratification:</strong> ${esc(syn.studyDesignSummary)}</p>
+        <p><strong>Treatment Arms &amp; Dosing Regimen:</strong> ${esc(syn.dosingAndArms)}</p>
+        <p><strong>Statistical &amp; Sample Size Basis:</strong> ${esc(syn.statisticalSummary)}</p>
+
+        <h2>2. Study Objectives &amp; Endpoints</h2>
+        <table>
+          <thead><tr><th style="width:16%;">Tier</th><th style="width:42%;">Objectives</th><th style="width:42%;">Endpoints</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>Primary</strong></td>
+              <td>${esc(syn.primaryObjective)}</td>
+              <td><strong>${esc(p.primaryEndpoint)}</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Secondary &amp; Exploratory</strong></td>
+              <td><ul style="margin:0;padding-left:16px;">${(syn.secondaryObjectives || []).map((o) => `<li>${esc(o)}</li>`).join('')}</ul></td>
+              <td><ul style="margin:0;padding-left:16px;">${(p.secondaryEndpoints || []).map((e) => `<li>${esc(e)}</li>`).join('')}</ul></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>3. Patient Population &amp; Key Eligibility Criteria</h2>
+        <p><strong>Target Population:</strong> ${esc(syn.populationSummary)}</p>
+        <table>
+          <thead><tr><th style="width:50%;">Inclusion Criteria</th><th style="width:50%;">Exclusion Criteria</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><ul style="margin:0;padding-left:16px;">${(elig.inclusion || []).map((i) => `<li>${esc(cleanCriterionText(i, cleanExternal))}</li>`).join('')}</ul></td>
+              <td><ul style="margin:0;padding-left:16px;">${(elig.exclusion || []).map((x) => `<li>${esc(cleanCriterionText(x, cleanExternal))}</li>`).join('')}</ul></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>4. Schedule of Assessments (SoA) &amp; Site Visit Burden</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Procedure / Assessment</th>
+              <th>Category</th>
+              ${(soa.visits || []).map((v) => `<th style="text-align:center;">${esc(v.label)}<br/><span style="font-weight:normal;font-size:8pt;">${esc(v.window)} (${esc(v.patientHours)}h / ${esc(v.bloodMl)}mL)</span></th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${(soa.rows || []).map((r) => `
+              <tr>
+                <td><strong>${esc(r.proc)}</strong>${r.footnote ? ` <sup>[${esc(r.footnote)}]</sup>` : ''}</td>
+                <td>${esc(r.category)}</td>
+                ${(soa.visits || []).map((_, idx) => `<td style="text-align:center;font-weight:bold;">${esc((r.cells && r.cells[idx]) || '')}</td>`).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        ${Object.keys(soa.footnotes || {}).sort().map((k) => `<p style="font-size:8.5pt;margin:2pt 0;"><strong>${esc(k)}.</strong> ${esc(cleanCriterionText(soa.footnotes[k], cleanExternal))}</p>`).join('')}
+
+        <h2>5. Clinical Operations Vendor RFP &amp; Site Feasibility Highlights</h2>
+        <div class="scope-box">
+          <ul style="margin:0;padding-left:18px;">
+            ${(syn.vendorAndFeasibilityNotes || []).map((n) => `<li>${esc(n)}</li>`).join('')}
+          </ul>
+        </div>
+
+        ${!cleanExternal && openDecs.length ? `
+          <h2>6. Open Provisional Items Pending Protocol Lock (${openDecs.length})</h2>
+          <ul>
+            ${openDecs.map((d) => `<li><strong>${esc(d.section)} — ${esc(d.title)}</strong> (Owner: ${esc(d.ownerRole)}, Due: ${esc(d.dueDate || 'TBD')})</li>`).join('')}
+          </ul>
+        ` : ''}
+      </body>
+      </html>`;
+  }
+
+  function renderSynopsisView(container, p) {
+    const syn = ensureSynopsisModel(p);
+    const soa = p.soa || { visits: [], rows: [], footnotes: {} };
+    const elig = p.eligibility || { inclusion: [], exclusion: [] };
+    const openDecs = (p.decisions || []).filter((d) => d.status !== 'resolved');
+    const cleanMode = state.synopsisExternalCleanMode;
+    const totalBlood = (soa.visits || []).reduce((s, v) => s + (Number(v.bloodMl) || 0), 0);
+    const totalHours = (soa.visits || []).reduce((s, v) => s + (Number(v.patientHours) || 0), 0);
+
+    container.innerHTML = `
+      <div class="section-hero">
+        <div>
+          <h1>2. Draft Protocol Synopsis (Vendor RFP &amp; Site Feasibility Pack)</h1>
+          <p>Output an abbreviated, operational Protocol Synopsis <strong>at any stage</strong> — giving Clinical Operations Objectives &amp; Endpoints, Patient Population / Eligibility, and the Schedule of Assessments to kick off Vendor RFPs and Site Feasibility weeks before final lock.</p>
+        </div>
+        <div class="hero-actions">
+          ${canEdit() ? `<button id="btn-ai-synopsis" class="btn btn-primary">✨ Refresh Synopsis with Claude Opus 5.5</button>` : ''}
+          <button id="btn-export-syn-word" class="btn btn-secondary">📄 Export Word (.doc)</button>
+          <button id="btn-print-syn-pdf" class="btn btn-secondary">🖨️ Print / Save PDF</button>
+          <button id="btn-copy-syn-brief" class="btn btn-secondary">📋 Copy RFP Brief</button>
+          <button id="btn-syn-next-decisions" class="btn btn-navy">Next: Decision Queue &rarr;</button>
+        </div>
+      </div>
+
+      <!-- Controls Bar: Clean External Vendor/Site Mode vs Internal Mode + Inline Editor Toggle -->
+      <div class="filter-bar">
+        <div class="pill-tabs">
+          <button class="pill-tab ${cleanMode ? 'active' : ''}" id="btn-syn-mode-clean">🌐 Clean External View (For Vendors &amp; Sites)</button>
+          <button class="pill-tab ${!cleanMode ? 'active' : ''}" id="btn-syn-mode-internal">🔬 Internal Draft View (${openDecs.length} Open Decisions Marked)</button>
+        </div>
+        ${canEdit() ? `
+          <button id="btn-toggle-syn-edit" class="btn ${state.synopsisEditing ? 'btn-primary' : 'btn-secondary'} btn-sm">
+            ${state.synopsisEditing ? '✓ Done Editing Synopsis' : '✎ Edit Synopsis Narrative'}
+          </button>
+        ` : ''}
+      </div>
+
+      ${state.synopsisEditing && canEdit() ? `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">✎ Edit Protocol Synopsis Narrative &amp; Vendor Scoping</h3>
+              <p class="card-subtitle">Eligibility Criteria and Schedule of Assessments sync automatically from your live workspace.</p>
+            </div>
+            <button id="btn-save-syn-edits" class="btn btn-primary btn-sm">Save Synopsis Changes</button>
+          </div>
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label">Clinical Rationale</label>
+              <textarea id="syn-ed-rationale" class="form-textarea">${esc(syn.rationale)}</textarea>
+            </div>
+            <div class="form-group full">
+              <label class="form-label">Overall Study Design &amp; Stratification</label>
+              <textarea id="syn-ed-design" class="form-textarea">${esc(syn.studyDesignSummary)}</textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Primary Objective</label>
+              <textarea id="syn-ed-pri-obj" class="form-textarea">${esc(syn.primaryObjective)}</textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Primary Endpoint</label>
+              <textarea id="syn-ed-pri-ep" class="form-textarea">${esc(p.primaryEndpoint)}</textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Secondary Objectives (one per line)</label>
+              <textarea id="syn-ed-sec-obj" class="form-textarea">${esc((syn.secondaryObjectives || []).join('\n'))}</textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Secondary &amp; Exploratory Endpoints (one per line)</label>
+              <textarea id="syn-ed-sec-ep" class="form-textarea">${esc((p.secondaryEndpoints || []).join('\n'))}</textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Target Patient Population Summary</label>
+              <textarea id="syn-ed-pop" class="form-textarea">${esc(syn.populationSummary)}</textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Treatment Arms &amp; Dosing Regimen</label>
+              <textarea id="syn-ed-arms" class="form-textarea">${esc(syn.dosingAndArms)}</textarea>
+            </div>
+            <div class="form-group full">
+              <label class="form-label">Statistical &amp; Sample Size Summary</label>
+              <input id="syn-ed-stats" class="form-input" value="${esc(syn.statisticalSummary)}" />
+            </div>
+            <div class="form-group full">
+              <label class="form-label">Vendor RFP &amp; Site Feasibility Highlights (one bullet per line)</label>
+              <textarea id="syn-ed-vendor" class="form-textarea">${esc((syn.vendorAndFeasibilityNotes || []).join('\n'))}</textarea>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- Live Executive Protocol Synopsis Sheet -->
+      <div class="synopsis-doc-sheet">
+        <div class="synopsis-watermark-bar">
+          <div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;color:var(--mint-300);text-transform:uppercase;">
+              ${p.status === 'Locked Blueprint'
+                ? 'LOCKED PROTOCOL SYNOPSIS · READY FOR ACTIVATION'
+                : (cleanMode
+                    ? 'CONFIDENTIAL DRAFT SYNOPSIS · FOR VENDOR RFP & SITE FEASIBILITY'
+                    : `INTERNAL PROVISIONAL SYNOPSIS · ${openDecs.length} OPEN DECISION(S) PENDING LOCK`)}
+            </div>
+            <div style="font-size:19px;font-weight:800;margin-top:2px;">${esc(p.code)}${p.studyName ? ' · ' + esc(p.studyName) : ''} — Protocol Synopsis</div>
+          </div>
+          <div style="text-align:right;font-size:12px;color:rgba(255,255,255,0.8);">
+            <div><strong>Sponsor:</strong> ${esc(p.sponsor)}</div>
+            <div><strong>Target Lock:</strong> ${esc(p.targetLockDate || 'TBD')}</div>
+          </div>
+        </div>
+
+        <div class="synopsis-sheet-body">
+          <!-- Header Identification Grid -->
+          <table class="synopsis-meta-table">
+            <tr>
+              <th>Study Title</th>
+              <td colspan="3"><strong>${esc(p.title)}</strong></td>
+            </tr>
+            <tr>
+              <th>Phase &amp; Indication</th>
+              <td>${esc(p.phase)} &middot; ${esc(p.indication)}</td>
+              <th>Planned Sample Size</th>
+              <td><strong>N = ${esc(p.sampleSizeN)}</strong> (${esc(p.targetSites)} planned sites / ${(p.plannedCountries || []).length} countries)</td>
+            </tr>
+            <tr>
+              <th>Investigational Drug</th>
+              <td>${esc(p.intervention)}</td>
+              <th>Comparator / Control</th>
+              <td>${esc(p.controlArm)}</td>
+            </tr>
+            <tr>
+              <th>Planned Footprint</th>
+              <td>${esc((p.plannedCountries || []).join(', '))}</td>
+              <th>Site Visit Burden</th>
+              <td><strong>~${totalHours.toFixed(1)} clinic hrs</strong> &middot; <strong>~${totalBlood} mL</strong> cumulative blood</td>
+            </tr>
+          </table>
+
+          <!-- 1. Study Rationale & Design -->
+          <div class="synopsis-sec-block" style="margin-top:6px;padding-top:0;border-top:none;">
+            <h3 class="synopsis-sec-heading"><span>1. Study Rationale, Design &amp; Treatment Regimen</span></h3>
+            <p style="margin:0 0 8px;"><strong>Clinical Rationale:</strong> ${esc(syn.rationale)}</p>
+            <p style="margin:0 0 8px;"><strong>Study Design:</strong> ${esc(syn.studyDesignSummary)}</p>
+            <p style="margin:0 0 8px;"><strong>Arms &amp; Dosing:</strong> ${esc(syn.dosingAndArms)}</p>
+            <p style="margin:0;"><strong>Statistical Basis:</strong> ${esc(syn.statisticalSummary)}</p>
+          </div>
+
+          <!-- 2. Objectives & Endpoints -->
+          <div class="synopsis-sec-block">
+            <h3 class="synopsis-sec-heading"><span>2. Study Objectives &amp; Endpoints</span></h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width:15%;">Level</th>
+                    <th style="width:42.5%;">Objectives</th>
+                    <th style="width:42.5%;">Endpoints</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="badge badge-pass">PRIMARY</span></td>
+                    <td>${esc(syn.primaryObjective)}</td>
+                    <td><strong>${esc(p.primaryEndpoint)}</strong></td>
+                  </tr>
+                  <tr>
+                    <td><span class="badge badge-info">SECONDARY</span></td>
+                    <td>
+                      <ul style="margin:0;padding-left:18px;">
+                        ${(syn.secondaryObjectives || []).map((o) => `<li style="margin-bottom:4px;">${esc(o)}</li>`).join('')}
+                      </ul>
+                    </td>
+                    <td>
+                      <ul style="margin:0;padding-left:18px;">
+                        ${(p.secondaryEndpoints || []).map((e) => `<li style="margin-bottom:4px;">${esc(e)}</li>`).join('')}
+                      </ul>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 3. Patient Population & Eligibility Criteria -->
+          <div class="synopsis-sec-block">
+            <h3 class="synopsis-sec-heading">
+              <span>3. Patient Population &amp; Key Eligibility Criteria</span>
+              <button class="btn btn-secondary btn-sm" id="btn-syn-jump-elig">Edit I/E in Step 4 &rarr;</button>
+            </h3>
+            <p style="margin:0 0 12px;"><strong>Target Patient Population:</strong> ${esc(syn.populationSummary)}</p>
+            <div class="grid-2">
+              <div style="background:var(--bg-subtle);border:1px solid var(--border-light);border-radius:10px;padding:12px 15px;">
+                <div style="font-weight:800;font-size:12px;color:var(--teal-700);text-transform:uppercase;margin-bottom:6px;">Inclusion Criteria (${(elig.inclusion || []).length})</div>
+                <ul style="margin:0;padding-left:18px;font-size:12.5px;">
+                  ${(elig.inclusion || []).map((inc) => `<li style="margin-bottom:5px;">${esc(cleanCriterionText(inc, cleanMode))}</li>`).join('')}
+                </ul>
+              </div>
+              <div style="background:var(--bg-subtle);border:1px solid var(--border-light);border-radius:10px;padding:12px 15px;">
+                <div style="font-weight:800;font-size:12px;color:var(--danger-600);text-transform:uppercase;margin-bottom:6px;">Exclusion Criteria (${(elig.exclusion || []).length})</div>
+                <ul style="margin:0;padding-left:18px;font-size:12.5px;">
+                  ${(elig.exclusion || []).map((exc) => `<li style="margin-bottom:5px;">${esc(cleanCriterionText(exc, cleanMode))}</li>`).join('')}
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Schedule of Assessments (SoA) -->
+          <div class="synopsis-sec-block">
+            <h3 class="synopsis-sec-heading">
+              <span>4. Schedule of Assessments (SoA)</span>
+              <button class="btn btn-secondary btn-sm" id="btn-syn-jump-soa">Edit SoA Matrix in Step 4 &rarr;</button>
+            </h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Assessment / Procedure</th>
+                    <th>Category</th>
+                    ${(soa.visits || []).map((v) => `
+                      <th style="text-align:center;">
+                        <div>${esc(v.label)}</div>
+                        <div style="font-size:10px;font-weight:500;color:var(--mint-300);">${esc(v.window)}</div>
+                        <div style="font-size:10px;color:rgba(255,255,255,0.72);">${esc(v.patientHours)}h &middot; ${esc(v.bloodMl)}mL</div>
+                      </th>
+                    `).join('')}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${(soa.rows || []).map((r) => `
+                    <tr>
+                      <td style="font-weight:600;">${esc(r.proc)}${r.footnote ? `<span class="fn-sup">${esc(r.footnote)}</span>` : ''}</td>
+                      <td style="font-size:11.5px;color:var(--text-muted);">${esc(r.category)}</td>
+                      ${(soa.visits || []).map((_, idx) => `<td style="text-align:center;font-weight:800;color:var(--teal-700);">${esc((r.cells && r.cells[idx]) || '—')}</td>`).join('')}
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+            <div style="margin-top:8px;font-size:12px;color:var(--text-secondary);">
+              ${Object.keys(soa.footnotes || {}).sort().map((k) => `<div><strong>${esc(k)}.</strong> ${esc(cleanCriterionText(soa.footnotes[k], cleanMode))}</div>`).join('')}
+            </div>
+          </div>
+
+          <!-- 5. Vendor Scoping & Site Feasibility Highlights -->
+          <div class="synopsis-sec-block">
+            <h3 class="synopsis-sec-heading"><span>5. Vendor Scoping &amp; Site Feasibility Operational Highlights</span></h3>
+            <div class="vendor-scope-box">
+              <ul style="margin:0;padding-left:18px;font-size:13px;">
+                ${(syn.vendorAndFeasibilityNotes || []).map((n) => `<li style="margin-bottom:5px;">${esc(n)}</li>`).join('')}
+              </ul>
+            </div>
+          </div>
+
+          ${!cleanMode && openDecs.length ? `
+            <div class="synopsis-sec-block">
+              <h3 class="synopsis-sec-heading"><span style="color:var(--warn-600);">6. Open Provisional Items Pending Final Adjudication (${openDecs.length})</span></h3>
+              ${openDecs.map((d) => `
+                <div style="padding:8px 12px;background:var(--warn-bg);border:1px solid #FDE68A;border-radius:8px;margin-bottom:6px;font-size:12.5px;">
+                  <strong>${esc(d.section)} — ${esc(d.title)}</strong> &middot; Owner: ${esc(d.ownerRole)} (Due ${esc(d.dueDate || 'TBD')})
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#btn-syn-next-decisions')?.addEventListener('click', () => switchView('decisions'));
+    container.querySelector('#btn-syn-jump-elig')?.addEventListener('click', () => switchView('stress'));
+    container.querySelector('#btn-syn-jump-soa')?.addEventListener('click', () => switchView('stress'));
+
+    container.querySelector('#btn-syn-mode-clean')?.addEventListener('click', () => {
+      state.synopsisExternalCleanMode = true;
+      renderSynopsisView(container, p);
+    });
+    container.querySelector('#btn-syn-mode-internal')?.addEventListener('click', () => {
+      state.synopsisExternalCleanMode = false;
+      renderSynopsisView(container, p);
+    });
+
+    container.querySelector('#btn-toggle-syn-edit')?.addEventListener('click', () => {
+      state.synopsisEditing = !state.synopsisEditing;
+      renderSynopsisView(container, p);
+    });
+
+    container.querySelector('#btn-save-syn-edits')?.addEventListener('click', async () => {
+      syn.rationale = container.querySelector('#syn-ed-rationale').value.trim();
+      syn.studyDesignSummary = container.querySelector('#syn-ed-design').value.trim();
+      syn.primaryObjective = container.querySelector('#syn-ed-pri-obj').value.trim();
+      p.primaryEndpoint = container.querySelector('#syn-ed-pri-ep').value.trim();
+      syn.secondaryObjectives = container.querySelector('#syn-ed-sec-obj').value.split('\n').map((s) => s.trim()).filter(Boolean);
+      p.secondaryEndpoints = container.querySelector('#syn-ed-sec-ep').value.split('\n').map((s) => s.trim()).filter(Boolean);
+      syn.populationSummary = container.querySelector('#syn-ed-pop').value.trim();
+      syn.dosingAndArms = container.querySelector('#syn-ed-arms').value.trim();
+      syn.statisticalSummary = container.querySelector('#syn-ed-stats').value.trim();
+      syn.vendorAndFeasibilityNotes = container.querySelector('#syn-ed-vendor').value.split('\n').map((s) => s.trim()).filter(Boolean);
+      state.synopsisEditing = false;
+      await persistActiveProtocol('Protocol Synopsis updated & saved!');
+      renderSynopsisView(container, p);
+    });
+
+    container.querySelector('#btn-ai-synopsis')?.addEventListener('click', async () => {
+      const res = await window.PP_API.runAiProtocolMode('generate_synopsis', p.id, {
+        code: p.code,
+        studyName: p.studyName,
+        title: p.title,
+        phase: p.phase,
+        indication: p.indication,
+        intervention: p.intervention,
+        controlArm: p.controlArm,
+        sampleSizeN: p.sampleSizeN,
+        targetSites: p.targetSites,
+        plannedCountries: p.plannedCountries,
+        primaryEndpoint: p.primaryEndpoint,
+        secondaryEndpoints: p.secondaryEndpoints,
+        operationalRequirements: p.operationalRequirements,
+        eligibility: p.eligibility,
+        soa: p.soa,
+        decisions: p.decisions
+      });
+      if (res.aiPowered && res.result) {
+        p.synopsis = { ...syn, ...res.result };
+        await persistActiveProtocol('Claude Opus 5.5 refreshed the Protocol Synopsis!');
+        renderSynopsisView(container, p);
+      } else {
+        await persistActiveProtocol('Synopsis synchronized with current protocol blueprint!');
+        showToast(res.reason || 'Synopsis synchronized locally.', 'warn');
+        renderSynopsisView(container, p);
+      }
+    });
+
+    container.querySelector('#btn-export-syn-word')?.addEventListener('click', () => {
+      const htmlDoc = buildSynopsisExportHtml(p, state.synopsisExternalCleanMode);
+      const blob = new Blob(['\ufeff', htmlDoc], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const suffix = state.synopsisExternalCleanMode ? 'Feasibility_Vendor_Synopsis' : 'Internal_Draft_Synopsis';
+      a.download = `${p.code}_${suffix}.doc`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${p.code}_${suffix}.doc!`);
+    });
+
+    container.querySelector('#btn-print-syn-pdf')?.addEventListener('click', () => {
+      const htmlDoc = buildSynopsisExportHtml(p, state.synopsisExternalCleanMode);
+      const w = window.open('', '_blank');
+      if (!w) {
+        showToast('Allow pop-ups to open the PDF print view (or use Export Word .doc).', 'warn');
+        return;
+      }
+      w.document.open();
+      w.document.write(htmlDoc);
+      w.document.close();
+      setTimeout(() => { w.focus(); w.print(); }, 300);
+    });
+
+    container.querySelector('#btn-copy-syn-brief')?.addEventListener('click', async () => {
+      const brief = [
+        `${p.code} (${p.studyName || ''}) — DRAFT PROTOCOL SYNOPSIS FOR VENDOR RFP & SITE FEASIBILITY`,
+        `Title: ${p.title}`,
+        `Sponsor: ${p.sponsor} | Phase: ${p.phase} | Indication: ${p.indication}`,
+        `Scale: N = ${p.sampleSizeN} | ~${p.targetSites} sites | Countries: ${(p.plannedCountries || []).join(', ')}`,
+        ``,
+        `1. DESIGN & ARMS: ${syn.studyDesignSummary} ${syn.dosingAndArms}`,
+        `2. PRIMARY OBJECTIVE & ENDPOINT: ${syn.primaryObjective} -> ${p.primaryEndpoint}`,
+        `3. SECONDARY ENDPOINTS: ${(p.secondaryEndpoints || []).join('; ')}`,
+        `4. PATIENT POPULATION: ${syn.populationSummary}`,
+        `5. VENDOR & FEASIBILITY HIGHLIGHTS:`,
+        ...(syn.vendorAndFeasibilityNotes || []).map((n) => `   - ${n}`)
+      ].join('\n');
+      try { await navigator.clipboard.writeText(brief); } catch (e) {}
+      showToast('Copied Vendor RFP & Site Feasibility Synopsis Brief to clipboard!');
+    });
+  }
+
+  // ==========================================================================
+  // STEP 3: FORCED-DECISION & COMMENT ADJUDICATION QUEUE
   // ==========================================================================
   function renderDecisionsView(container, p) {
     const allDecs = p.decisions || [];
@@ -861,7 +1405,7 @@
     container.innerHTML = `
       <div class="section-hero">
         <div>
-          <h1>2. Forced-Decision &amp; Comment Adjudication Queue</h1>
+          <h1>3. Forced-Decision &amp; Comment Adjudication Queue</h1>
           <p>Turn messy Word margin comments, conflicting redlines, and <code>[TBD]</code>s into assigned decision cards with one owner, a hard deadline tied to Protocol Lock, and an AI-backed recommendation.</p>
         </div>
         <div class="hero-actions">
@@ -1368,7 +1912,7 @@
     container.innerHTML = `
       <div class="section-hero">
         <div>
-          <h1>3. Amendment-Proofing Stress Test &amp; Schedule of Activities (SoA)</h1>
+          <h1>4. Amendment-Proofing Stress Test &amp; Schedule of Activities (SoA)</h1>
           <p>Catch screen-failure traps, coordinator bottlenecks, cumulative blood volume spikes, and orphaned SoA footnotes before final lock.</p>
         </div>
         <div class="hero-actions">
@@ -1644,7 +2188,7 @@
             locationA: `SoA Row "${r.proc}" (references Footnote "${fn}")`,
             locationB: 'SoA Footnotes Legend',
             discrepancy: `Procedure "${r.proc}" references Footnote "${fn}", which is missing from the SoA Footnotes legend.`,
-            suggestedFix: `Add Footnote "${fn}" definition in Step 3 SoA or remove superscript "${fn}".`,
+            suggestedFix: `Add Footnote "${fn}" definition in Step 4 SoA or remove superscript "${fn}".`,
             resolved: false
           });
         }
@@ -1672,7 +2216,7 @@
     container.innerHTML = `
       <div class="section-hero">
         <div>
-          <h1>4. Final Cross-Check, SoA Reconciliation &amp; Formatting QC</h1>
+          <h1>5. Final Cross-Check, SoA Reconciliation &amp; Formatting QC</h1>
           <p>Cross-check your Schedule of Activities (SoA) against protocol body text, Synopsis, Statistical sample size, visit windows, SoA footnotes, and ICH M11 formatting — then export a clean Word document.</p>
         </div>
         <div class="hero-actions">
@@ -1911,7 +2455,7 @@
     container.innerHTML = `
       <div class="section-hero">
         <div>
-          <h1>5. Canonical Study Blueprint &amp; Handoff to Podium Activate</h1>
+          <h1>6. Canonical Study Blueprint &amp; Handoff to Podium Activate</h1>
           <p>Podium Protocol stays clean and modular — and feeds your locked study parameters, country footprint, and protocol-driven SSU gates directly into <strong>Podium Activate</strong> in one click.</p>
         </div>
         <div class="hero-actions">
@@ -2177,7 +2721,7 @@
               </tbody>
             </table>
           </div>
-        ` : `<p style="color:var(--text-muted);">No adjudicated decisions recorded yet. Rule on items in Step 2 (Decision Queue) to populate this audit trail.</p>`}
+        ` : `<p style="color:var(--text-muted);">No adjudicated decisions recorded yet. Rule on items in Step 3 (Decision Queue) to populate this audit trail.</p>`}
       </div>
     `;
   }

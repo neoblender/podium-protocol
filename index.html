@@ -54,10 +54,11 @@
 
         <div class="auth-pipeline-pills">
           <div class="auth-pipe-pill"><span class="auth-pipe-num">01</span> Design Engine &amp; Precedent</div>
-          <div class="auth-pipe-pill"><span class="auth-pipe-num">02</span> Forced-Decision Queue</div>
-          <div class="auth-pipe-pill"><span class="auth-pipe-num">03</span> Amendment Stress-Test</div>
-          <div class="auth-pipe-pill"><span class="auth-pipe-num">04</span> SoA vs. Body Final QC</div>
-          <div class="auth-pipe-pill"><span class="auth-pipe-num">05</span> 1-Click Activate Handoff</div>
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">02</span> Draft Protocol Synopsis</div>
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">03</span> Forced-Decision Queue</div>
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">04</span> Amendment Stress-Test</div>
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">05</span> SoA vs. Body Final QC</div>
+          <div class="auth-pipe-pill"><span class="auth-pipe-num">06</span> 1-Click Activate Handoff</div>
         </div>
 
         <div class="auth-security-foot">
@@ -97,9 +98,9 @@
         <div id="sidebar-proto-meta" class="sidebar-proto-meta"></div>
       </div>
 
-      <!-- 5-Stage Protocol Pipeline Navigation -->
+      <!-- 6-Stage Protocol Pipeline Navigation -->
       <div class="sidebar-nav-group">
-        <div class="sidebar-section-label">5-STAGE PROTOCOL WORKFLOW</div>
+        <div class="sidebar-section-label">6-STAGE PROTOCOL WORKFLOW</div>
         <nav id="pipeline-nav" class="sidebar-nav">
           <button class="nav-btn active" data-view="design">
             <span class="nav-step-badge">1</span>
@@ -108,8 +109,15 @@
               <small>Precedent &amp; Pressure-Check</small>
             </span>
           </button>
-          <button class="nav-btn" data-view="decisions">
+          <button class="nav-btn" data-view="synopsis">
             <span class="nav-step-badge">2</span>
+            <span class="nav-btn-text">
+              <strong>Protocol Synopsis</strong>
+              <small>Vendors &amp; Site Feasibility</small>
+            </span>
+          </button>
+          <button class="nav-btn" data-view="decisions">
+            <span class="nav-step-badge">3</span>
             <span class="nav-btn-text">
               <strong>Decision Queue</strong>
               <small>Adjudication &amp; Lock Timer</small>
@@ -117,14 +125,14 @@
             <span id="badge-open-decisions" class="nav-count-pill">0</span>
           </button>
           <button class="nav-btn" data-view="stress">
-            <span class="nav-step-badge">3</span>
+            <span class="nav-step-badge">4</span>
             <span class="nav-btn-text">
               <strong>Stress Test &amp; SoA</strong>
               <small>Amendment-Proofing Matrix</small>
             </span>
           </button>
           <button class="nav-btn" data-view="qc">
-            <span class="nav-step-badge">4</span>
+            <span class="nav-step-badge">5</span>
             <span class="nav-btn-text">
               <strong>Final QC &amp; Format</strong>
               <small>SoA vs. Body Cross-Check</small>
@@ -132,7 +140,7 @@
             <span id="badge-open-qc" class="nav-count-pill warn">0</span>
           </button>
           <button class="nav-btn" data-view="blueprint">
-            <span class="nav-step-badge">5</span>
+            <span class="nav-step-badge">6</span>
             <span class="nav-btn-text">
               <strong>Blueprint &amp; Handoff</strong>
               <small>Push to Podium Activate</small>

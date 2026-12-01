@@ -56,6 +56,25 @@ window.PP_SAMPLES = (function () {
           ecoaProDevices: true,
           companionDiagnostic: true
         },
+        synopsis: {
+          rationale: 'Patients with advanced/metastatic NSCLC who progress after platinum chemotherapy and anti-PD-(L)1 immunotherapy face poor outcomes on standard 2L docetaxel (median PFS ~4.0 months, ORR ~12%). APEX-301 selectively delivers a potent topoisomerase-I payload to B7-H4-expressing NSCLC tumor cells while limiting systemic myelosuppression.',
+          studyDesignSummary: 'Global, multicenter, Phase III, randomized (1:1), open-label, active-controlled registrational study stratified by histology (non-squamous vs. squamous), best response to prior PD-(L)1 therapy, and baseline CNS metastases. Includes up to 28-day Screening, Q3W treatment until BICR progression or unacceptable toxicity, End-of-Treatment visit, and Q12W long-term survival follow-up.',
+          primaryObjective: 'To demonstrate superior clinical efficacy of APEX-301 compared with docetaxel by Progression-Free Survival (BICR per RECIST v1.1) and Overall Survival (OS).',
+          secondaryObjectives: [
+            'To evaluate Objective Response Rate (ORR) and Duration of Response (DoR) by BICR per RECIST v1.1.',
+            'To assess intracranial antitumor activity (CNS ORR and CNS PFS) in patients with baseline brain metastases.',
+            'To evaluate patient-reported lung cancer symptoms and quality of life via EORTC QLQ-C30, QLQ-LC13, and NSCLC-SAQ.',
+            'To characterize safety (including adjudicated ILD/pneumonitis), pharmacokinetics (PK), immunogenicity (ADA), and B7-H4 IHC biomarker correlation.'
+          ],
+          populationSummary: 'Adults (>=18 years) with Stage IIIB/IIIC (inoperable) or Stage IV NSCLC, ECOG PS 0–1, measurable disease per RECIST v1.1, and radiographic progression following 1 prior platinum regimen and 1 prior anti-PD-(L)1 agent.',
+          dosingAndArms: 'Arm A (Experimental): APEX-301 IV infusion on Day 1 of each 21-day cycle (Q3W). Arm B (Control): Docetaxel 75 mg/m2 IV infusion on Day 1 of each 21-day cycle (Q3W).',
+          statisticalSummary: 'Planned N = 420–440 randomized 1:1 across ~65 sites in 14 countries; familywise two-sided alpha = 0.05 split across dual primary PFS (BICR) and OS in the Intent-to-Treat (ITT) population.',
+          vendorAndFeasibilityNotes: [
+            'Central Imaging (BICR RFP): Contrast CT/MRI Chest-Abdomen-Pelvis + baseline Brain MRI + High-Resolution Chest CT (ILD surveillance) Q6W through Week 48, then Q9W.',
+            'Central Pathology & CDx Lab: Central B7-H4 Ventana IHC assay on FFPE tumor tissue + sparse/serial PK & ADA bioanalytical assay.',
+            'Site Pharmacy & Feasibility: Requires calibrated -80°C ultra-low freezer for APEX-301 vials, oncology infusion chair capacity (~6.5h C1D1), and pulmonology consultation access for ILD workup.'
+          ]
+        },
         designEngine: {
           proposedConcept: 'Randomize 420 2L+ post-platinum/anti-PD-(L)1 NSCLC patients 1:1 to APEX-301 Q3W vs docetaxel, requiring fresh core biopsy for central B7-H4 IHC at screening and PFS single primary endpoint.',
           executiveSummary: 'Across 14 recent registrational 2L+ NSCLC ADC trials (TROPION-Lung01, EVOKE-01, HERTHENA-Lung02), FDA strongly scrutinizes PFS-only benefit without a mature Overall Survival (OS) trend when comparing against docetaxel, and mandatory fresh tissue biopsies in 2L lung cancer historically trigger 25–35% screen-failure/dropout delays.',
@@ -420,6 +439,25 @@ window.PP_SAMPLES = (function () {
           specialtyBiopsyLab: true,
           ecoaProDevices: true,
           companionDiagnostic: true
+        },
+        synopsis: {
+          rationale: 'Despite advanced biologics and JAK inhibitors, over half of patients with moderate-to-severe active ulcerative colitis fail to achieve durable mucosal healing. BHZ-204 is a first-in-class oral selective TL1A/RIPK1 modulator targeting both mucosal inflammation and fibrotic remodeling.',
+          studyDesignSummary: 'Phase IIb, randomized (1:1:1:1), double-blind, placebo-controlled, 12-week induction dose-ranging study followed by a 40-week active maintenance extension. Stratified by prior biologic/JAK exposure and baseline corticosteroid use.',
+          primaryObjective: 'To evaluate the dose-response relationship and efficacy of three oral QD doses of BHZ-204 versus placebo on Clinical Remission at Week 12 using the 3-component Modified Mayo Score (MMS).',
+          secondaryObjectives: [
+            'To evaluate Endoscopic Improvement (Mayo Endoscopic Subscore <= 1 without friability) at Week 12.',
+            'To assess Histologic-Endoscopic Mucosal Improvement (HEMI) via central Geboes scoring at Week 12.',
+            'To evaluate early symptomatic remission, bowel urgency NRS daily eDiary improvement, and fecal calprotectin / hsCRP biomarker dynamics.',
+            'To characterize 12-week induction and 40-week extension safety, tolerability, and population PK.'
+          ],
+          populationSummary: 'Adults 18–75 years with confirmed moderate-to-severe active Ulcerative Colitis (>=3 months duration, Modified Mayo Score 5–9, centrally read Endoscopic Subscore >=2) with inadequate response, loss of response, or intolerance to conventional or advanced UC therapy.',
+          dosingAndArms: '4 Parallel Oral QD Arms (1:1:1:1, n=60/arm): BHZ-204 Low Dose QD, BHZ-204 Mid Dose QD, BHZ-204 High Dose QD, or Matching Placebo Tablet QD for 12 weeks.',
+          statisticalSummary: 'Planned N = 240 randomized across ~55 IBD sites in 12 countries; Multiple Comparison Procedure-Modeling (MCP-Mod) + pairwise comparisons provide >85% power to detect a >=20% remission delta over placebo.',
+          vendorAndFeasibilityNotes: [
+            'Central Endoscopy Reading Vendor: High-definition video colonoscopy/flexible sigmoidoscopy upload with <=5-business-day central read turnaround at Screening and Week 12.',
+            'Central GI Histopathology & Biomarker Lab: Mucosal biopsy formalin kits (Geboes/Robarts scoring), Fecal Calprotectin home/site collection kits, and TL1A companion biomarker blood tubes.',
+            'eCOA / Patient Diary Vendor: Provisioned smartphone/BYOD daily eDiary capturing Stool Frequency, Rectal Bleeding, and Bowel Urgency NRS (7-day run-in required prior to randomization).'
+          ]
         },
         designEngine: {
           proposedConcept: '12-week 4-arm dose-ranging induction study (N=240) in biologic/advanced-therapy-naive and experienced UC with centrally read endoscopy.',

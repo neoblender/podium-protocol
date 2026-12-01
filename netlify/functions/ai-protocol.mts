@@ -26,7 +26,7 @@ export default async (req: Request, _context: Context) => {
 
   try {
     const body = (await req.json()) as {
-      mode?: "adjudicate_comments" | "stress_test" | "qc_crosscheck" | "ask";
+      mode?: "adjudicate_comments" | "stress_test" | "qc_crosscheck" | "generate_synopsis" | "ask";
       protocolId?: string;
       payload?: Record<string, unknown>;
     };
@@ -109,6 +109,15 @@ export default async (req: Request, _context: Context) => {
         "Catch every discrepancy (e.g. procedure in SoA at Week 8 but text says Week 12; orphaned footnote; sample size mismatch between Synopsis and Stats; missing window; ambiguous unit).",
         "Return ONLY valid JSON matching:",
         '{"qcReadinessPct":88,"summary":"1-2 crisp sentences","checks":[{"id":"qc_1","severity":"error|warning|pass","category":"SoA vs. Body Mismatch|Synopsis vs. Body|Footnote Integrity|Units & Windows|ICH M11 Structure & Formatting","locationA":"e.g. SoA Table — Week 4","locationB":"e.g. Section 8.1.3 Efficacy Assessments","discrepancy":"Exact mismatch found","suggestedFix":"Exact text or table correction to harmonize"}]}',
+      ].join("\n");
+    } else if (mode === "generate_synopsis") {
+      statusLabel = "Claude Opus 5.5 is drafting your Feasibility & Vendor RFP Protocol Synopsis...";
+      systemPrompt = [
+        "You are an elite Clinical Medical Writer & Clinical Operations Feasibility Lead (Claude Opus 5.5).",
+        "Generate a polished, ICH M11-aligned DRAFT PROTOCOL SYNOPSIS designed specifically so Clinical Operations can immediately initiate CRO/Central Lab/Imaging/eCOA Vendor RFPs and Site Feasibility Questionnaires BEFORE the full protocol is locked.",
+        "Ground everything in the provided study parameters, objectives/endpoints, eligibility criteria, Schedule of Assessments, and open/ruled decisions.",
+        "Return ONLY valid JSON matching:",
+        '{"rationale":"2-3 crisp sentences on clinical unmet need and mechanism rationale","studyDesignSummary":"Clear description of randomization, blinding, stratification, screening/treatment/follow-up periods","primaryObjective":"To evaluate the efficacy of ... as measured by ...","secondaryObjectives":["To evaluate key secondary efficacy endpoints...","To characterize safety, tolerability, PK and immunogenicity..."],"populationSummary":"Concise 2-sentence description of target patient population, disease severity, and prior therapy line","dosingAndArms":"Investigational arm dose/route/schedule vs. comparator/placebo arm","statisticalSummary":"Sample size N, power/alpha assumptions, and primary analysis population","vendorAndFeasibilityNotes":["Central Imaging / Endoscopy scope...","Central Lab / Biospecimen & kit logistics...","Site equipment / pharmacy / chair time considerations for feasibility questionnaires..."]}',
       ].join("\n");
     } else {
       return jsonResponse({ error: "Invalid mode" }, 400);
