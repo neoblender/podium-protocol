@@ -41,13 +41,15 @@ function getLoginCorsHeaders(req: Request): Record<string, string> {
 export default async (req: Request, _context: Context) => {
   const url = new URL(req.url);
   const path = url.pathname;
-  await ensureCoreTables();
-  const db = getDatabase();
+  const corsHeaders = path === "/api/auth/login" ? getLoginCorsHeaders(req) : {};
+
+  if (path === "/api/auth/login" && req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
 
   try {
-    if (path === "/api/auth/login" && req.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: getLoginCorsHeaders(req) });
-    }
+    await ensureCoreTables();
+    const db = getDatabase();
 
     if (path === "/api/auth/me" && req.method === "GET") {
       const countRows = await db.sql`SELECT COUNT(*)::int AS cnt FROM users`;
@@ -104,7 +106,17 @@ export default async (req: Request, _context: Context) => {
         SELECT id, email, password_hash, first_name, last_name, role, organization, active, allowed_protocol_ids
         FROM users WHERE LOWER(email) = ${email} LIMIT 1
       `;
-      if (!rows || rows.length === 0) return jsonResponse({ error: "Invalid email or password." }, 401, corsHeaders);
+      if (!rows || rows.length === 0) {
+        const countRows = await db.sql`SELECT COUNT(*)::int AS cnt FROM users`;
+        if (Number((countRows[0] as Record<string, unknown>)?.cnt || 0) === 0) {
+          return jsonResponse(
+            { error: "First-time setup needed: open https://podium-protocol.netlify.app once to create your Admin account!" },
+            401,
+            corsHeaders
+          );
+        }
+        return jsonResponse({ error: "Invalid email or password." }, 401, corsHeaders);
+      }
       const r = rows[0] as Record<string, unknown>;
       if (!r.active) return jsonResponse({ error: "This account has been deactivated." }, 403, corsHeaders);
       if (!verifyPassword(password, String(r.password_hash || ""))) {
@@ -243,7 +255,7 @@ export default async (req: Request, _context: Context) => {
 
     return jsonResponse({ error: "Method not allowed" }, 405);
   } catch (err) {
-    return jsonResponse({ error: err instanceof Error ? err.message : "Server error" }, 500);
+    return jsonResponse({ error: err instanceof Error ? err.message : "Server error" }, 500, corsHeaders);
   }
 };
 
