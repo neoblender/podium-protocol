@@ -177,12 +177,32 @@ window.PP_API = (function () {
     localStorage.removeItem(LOCAL_SESSION_KEY);
   }
 
+  const CADENCE_ADMIN_URL = 'https://cadence-admin.netlify.app';
+
   async function exchangeHandoff(token) {
     if (mode === 'netlify') {
       const res = await apiFetch('/api/auth/exchange-handoff', { method: 'POST', body: JSON.stringify({ token }), busyLabel: 'Signing in...' });
       return res.user;
     }
     throw new Error('Local mode');
+  }
+
+  async function exchangeSso(ssoToken) {
+    if (mode === 'netlify') {
+      const res = await apiFetch('/api/auth/sso-exchange', { method: 'POST', body: JSON.stringify({ ssoToken }), busyLabel: 'Signing in via Cadence SSO...' });
+      return res.user;
+    }
+    throw new Error('Local mode');
+  }
+
+  async function sendSupportMessage(payload) {
+    const resp = await fetch(`${CADENCE_ADMIN_URL}/api/public/message`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, sourceApp: 'Podium Protocol' })
+    });
+    if (!resp.ok) throw new Error('Could not send message right now.');
+    return resp.json();
   }
 
   async function validateInvite(token) {
@@ -453,6 +473,8 @@ window.PP_API = (function () {
     login,
     logout,
     exchangeHandoff,
+    exchangeSso,
+    sendSupportMessage,
     validateInvite,
     acceptInvite,
     loadProtocols,

@@ -38,6 +38,24 @@ function getLoginCorsHeaders(req: Request): Record<string, string> {
   };
 }
 
+function verifySuiteSsoToken(rawToken: string): Record<string, unknown> | null {
+  const parts = (rawToken || "").split(".");
+  if (parts.length !== 2) return null;
+  const [bodyB64, sig] = parts;
+  const secret = (Netlify.env.get("CADENCE_SSO_SECRET") || "").trim() || "cadence-clinical-suite-sso-key-2026";
+  const expectedSig = crypto.createHmac("sha256", secret).update(bodyB64).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(bodyB64, "base64url").toString("utf8")) as Record<string, unknown>;
+    if (Number(payload.exp || 0) < Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
 export default async (req: Request, _context: Context) => {
   const url = new URL(req.url);
   const path = url.pathname;
@@ -253,6 +271,52 @@ export default async (req: Request, _context: Context) => {
       );
     }
 
+    if (path === "/api/auth/sso-exchange" && req.method === "POST") {
+      const body = (await req.json()) as Record<string, string>;
+      const claims = verifySuiteSsoToken(String(body.ssoToken || "").trim());
+      if (!claims) return jsonResponse({ error: "SSO session expired. Please sign in again." }, 401);
+
+      const suiteRole = String(claims.suiteRole || "member");
+      const mods = (claims.modules || {}) as Record<string, unknown>;
+      if (suiteRole !== "super_admin" && !mods.protocol) {
+        return jsonResponse({ error: "Podium Protocol is not enabled on your account." }, 403);
+      }
+
+      const email = String(claims.email || "").trim().toLowerCase();
+      const firstName = String(claims.firstName || "User");
+      const lastName = String(claims.lastName || "");
+      const organization = String(claims.organization || "");
+      const desiredRole = suiteRole === "super_admin" ? "admin" : "protocol_lead";
+
+      const existing = await db.sql`SELECT id, role, allowed_protocol_ids FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
+      let userId = "";
+      let finalRole = desiredRole;
+      let allowedIds: string[] | null = null;
+
+      if (existing && existing.length > 0) {
+        const er = existing[0] as Record<string, unknown>;
+        userId = String(er.id);
+        finalRole = suiteRole === "super_admin" ? "admin" : String(er.role || desiredRole);
+        allowedIds = parseAllowedProtocolIds(finalRole, er.allowed_protocol_ids);
+        await db.sql`UPDATE users SET role = ${finalRole}, active = TRUE, last_login_at = NOW() WHERE id = ${userId}`;
+      } else {
+        userId = "usr-" + crypto.randomUUID();
+        await db.sql`
+          INSERT INTO users (id, email, password_hash, first_name, last_name, role, organization, active, allowed_protocol_ids, last_login_at)
+          VALUES (${userId}, ${email}, ${hashPassword(crypto.randomBytes(20).toString("base64url"))}, ${firstName}, ${lastName}, ${finalRole}, ${organization}, ${true}, NULL, NOW())
+        `;
+      }
+
+      const sessionToken = await createSession(userId);
+      return jsonResponse(
+        {
+          user: { id: userId, email, firstName, lastName, role: finalRole, organization, active: true, allowedProtocolIds: allowedIds },
+        },
+        200,
+        { "set-cookie": buildSessionCookieHeader(sessionToken, req) }
+      );
+    }
+
     return jsonResponse({ error: "Method not allowed" }, 405);
   } catch (err) {
     return jsonResponse({ error: err instanceof Error ? err.message : "Server error" }, 500, corsHeaders);
@@ -268,5 +332,6 @@ export const config: Config = {
     "/api/auth/invite",
     "/api/auth/accept-invite",
     "/api/auth/exchange-handoff",
+    "/api/auth/sso-exchange",
   ],
 };

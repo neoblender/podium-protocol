@@ -168,12 +168,24 @@
     });
 
     const params = new URLSearchParams(window.location.search);
+    const ssoToken = params.get('sso');
     const handoffToken = params.get('handoff');
     const inviteToken = params.get('invite');
 
     const initRes = await window.PP_API.init();
     state.mode = initRes.mode;
     state.envStatus = initRes.envStatus || state.envStatus;
+
+    if (ssoToken && state.mode === 'netlify') {
+      try {
+        const u = await window.PP_API.exchangeSso(ssoToken);
+        window.history.replaceState({}, '', window.location.pathname);
+        await enterWorkspace(u);
+        return;
+      } catch (e) {
+        showToast(e.message || 'SSO link expired — please sign in below.', 'warn');
+      }
+    }
 
     if (handoffToken && state.mode === 'netlify') {
       try {
@@ -412,6 +424,7 @@
     });
 
     document.getElementById('btn-new-protocol')?.addEventListener('click', openNewProtocolModal);
+    document.getElementById('nav-support-btn')?.addEventListener('click', openSupportModal);
 
     document.getElementById('btn-logout')?.addEventListener('click', async () => {
       await window.PP_API.logout();
@@ -2729,6 +2742,45 @@
   // ==========================================================================
   // NEW PROTOCOL MODAL
   // ==========================================================================
+  function openSupportModal() {
+    const u = state.user || {};
+    openModal(`
+      <h3 style="margin:0 0 6px;">💬 Message Cadence Clinical</h3>
+      <p style="margin:0 0 14px;color:var(--text-secondary);font-size:13px;">Questions, seat requests, or workflow help — your message goes straight to the Cadence Clinical team inbox.</p>
+      <form id="pp-support-form" class="form-grid" style="grid-template-columns:1fr;">
+        <div class="form-group">
+          <label class="form-label">Subject</label>
+          <input id="pps-subj" class="form-input" required placeholder="e.g., Question on SoA export or adding team seats" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Message</label>
+          <textarea id="pps-body" class="form-textarea" required placeholder="How can we help?"></textarea>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-secondary" id="pps-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">Send Message &rarr;</button>
+        </div>
+      </form>
+    `);
+    document.getElementById('pps-cancel')?.addEventListener('click', closeModal);
+    document.getElementById('pp-support-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await window.PP_API.sendSupportMessage({
+          email: u.email || 'user@cadenceclinical.com',
+          name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'User',
+          organization: u.organization || '',
+          subject: document.getElementById('pps-subj').value.trim(),
+          body: document.getElementById('pps-body').value.trim()
+        });
+        closeModal();
+        showToast('Message sent to Cadence Clinical! We will reply by email shortly.');
+      } catch (err) {
+        showToast(err.message || 'Could not send message.', 'error');
+      }
+    });
+  }
+
   function openNewProtocolModal() {
     openModal(`
       <h3 style="margin:0 0 6px;">+ Create New Protocol Workspace</h3>
