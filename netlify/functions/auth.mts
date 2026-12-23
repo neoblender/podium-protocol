@@ -287,23 +287,35 @@ export default async (req: Request, _context: Context) => {
       const lastName = String(claims.lastName || "");
       const organization = String(claims.organization || "");
       const desiredRole = suiteRole === "super_admin" ? "admin" : "protocol_lead";
+      const claimStudyCodes = Array.isArray(claims.studyCodes)
+        ? (claims.studyCodes as unknown[]).map((c) => String(c || "").trim()).filter(Boolean)
+        : null;
 
       const existing = await db.sql`SELECT id, role, allowed_protocol_ids FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
       let userId = "";
       let finalRole = desiredRole;
-      let allowedIds: string[] | null = null;
+      let allowedIds: string[] | null =
+        desiredRole === "admin" ? null : (claimStudyCodes && claimStudyCodes.length > 0 ? claimStudyCodes : null);
 
       if (existing && existing.length > 0) {
         const er = existing[0] as Record<string, unknown>;
         userId = String(er.id);
         finalRole = suiteRole === "super_admin" ? "admin" : String(er.role || desiredRole);
-        allowedIds = parseAllowedProtocolIds(finalRole, er.allowed_protocol_ids);
-        await db.sql`UPDATE users SET role = ${finalRole}, active = TRUE, last_login_at = NOW() WHERE id = ${userId}`;
+        if (finalRole === "admin") allowedIds = null;
+        else if (claimStudyCodes === null) allowedIds = parseAllowedProtocolIds(finalRole, er.allowed_protocol_ids);
+        const allowedJson = allowedIds ? JSON.stringify(allowedIds) : null;
+        await db.sql`
+          UPDATE users
+          SET first_name = ${firstName}, last_name = ${lastName}, organization = ${organization},
+              role = ${finalRole}, allowed_protocol_ids = ${allowedJson}::jsonb, active = TRUE, last_login_at = NOW()
+          WHERE id = ${userId}
+        `;
       } else {
         userId = "usr-" + crypto.randomUUID();
+        const allowedJson = allowedIds ? JSON.stringify(allowedIds) : null;
         await db.sql`
           INSERT INTO users (id, email, password_hash, first_name, last_name, role, organization, active, allowed_protocol_ids, last_login_at)
-          VALUES (${userId}, ${email}, ${hashPassword(crypto.randomBytes(20).toString("base64url"))}, ${firstName}, ${lastName}, ${finalRole}, ${organization}, ${true}, NULL, NOW())
+          VALUES (${userId}, ${email}, ${hashPassword(crypto.randomBytes(20).toString("base64url"))}, ${firstName}, ${lastName}, ${finalRole}, ${organization}, ${true}, ${allowedJson}::jsonb, NOW())
         `;
       }
 

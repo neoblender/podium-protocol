@@ -65,6 +65,7 @@ export default async (req: Request, context: Context) => {
     }
 
     if (req.method === "POST" && !protocolId) {
+      const insertOnly = url.searchParams.get("insertOnly") === "1";
       const body = (await req.json()) as Record<string, unknown>;
       const list = Array.isArray(body.protocols) ? body.protocols : (body.protocol ? [body.protocol] : []);
       if (list.length === 0) return jsonResponse({ error: "Protocol payload required." }, 400);
@@ -73,9 +74,17 @@ export default async (req: Request, context: Context) => {
         const id = String(p.id || "");
         const code = String(p.code || "PROTO");
         if (!id) continue;
+        if (insertOnly) {
+          await db.sql`
+            INSERT INTO protocols (id, code, data, updated_by, updated_at)
+            VALUES (${id}, ${code}, ${JSON.stringify(p)}::jsonb, ${user.email}, NOW())
+            ON CONFLICT (id) DO NOTHING
+          `;
+          continue;
+        }
         const ex = await db.sql`SELECT id FROM protocols WHERE id = ${id} LIMIT 1`;
         const exists = Boolean(ex && ex.length > 0);
-        if (exists && !canAccessProtocol(user, id)) {
+        if (exists && !canAccessProtocol(user, id, code)) {
           return jsonResponse({ error: "Forbidden — No access to this protocol." }, 403);
         }
         await db.sql`
@@ -89,14 +98,14 @@ export default async (req: Request, context: Context) => {
     }
 
     if (req.method === "PUT" && protocolId) {
-      const ex = await db.sql`SELECT id FROM protocols WHERE id = ${protocolId} LIMIT 1`;
-      const exists = Boolean(ex && ex.length > 0);
-      if (exists && !canAccessProtocol(user, protocolId)) {
-        return jsonResponse({ error: "Forbidden — No access to this protocol." }, 403);
-      }
       const p = (await req.json()) as Record<string, unknown>;
       p.id = protocolId;
       const code = String(p.code || "PROTO");
+      const ex = await db.sql`SELECT id FROM protocols WHERE id = ${protocolId} LIMIT 1`;
+      const exists = Boolean(ex && ex.length > 0);
+      if (exists && !canAccessProtocol(user, protocolId, code)) {
+        return jsonResponse({ error: "Forbidden — No access to this protocol." }, 403);
+      }
       await db.sql`
         INSERT INTO protocols (id, code, data, updated_by, updated_at)
         VALUES (${protocolId}, ${code}, ${JSON.stringify(p)}::jsonb, ${user.email}, NOW())

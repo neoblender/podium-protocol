@@ -81,10 +81,13 @@ window.PP_API = (function () {
     };
   }
 
-  function canAccess(user, protoId) {
-    if (!user || !protoId) return false;
+  function canAccess(user, protoId, protoCode) {
+    if (!user || (!protoId && !protoCode)) return false;
     if (user.role === 'admin' || user.allowedProtocolIds === null) return true;
-    return user.allowedProtocolIds.includes(protoId);
+    const up = (user.allowedProtocolIds || []).map((x) => String(x || '').toUpperCase());
+    const idUp = String(protoId || '').toUpperCase();
+    const codeUp = String(protoCode || '').toUpperCase();
+    return up.includes(idUp) || (codeUp && up.includes(codeUp));
   }
 
   // Busy indicator tracker
@@ -216,13 +219,27 @@ window.PP_API = (function () {
 
   // Protocols persistence
   async function loadProtocols(currentUser) {
+    const samples = window.PP_SAMPLES ? window.PP_SAMPLES.getSampleProtocols() : [];
     if (mode === 'netlify') {
       const res = await apiFetch('/api/protocols', { method: 'GET', busyLabel: 'Loading protocols...' });
-      return res.protocols || [];
+      const current = Array.isArray(res.protocols) ? res.protocols : [];
+      const crdSample = samples.find((p) => p.code === 'CRD-405');
+      if (crdSample && !current.some((p) => String(p.code || '').toUpperCase() === 'CRD-405')) {
+        try {
+          await apiFetch('/api/protocols?insertOnly=1', { method: 'POST', body: JSON.stringify({ protocols: [crdSample] }), silent: true });
+          const refreshed = await apiFetch('/api/protocols', { method: 'GET', silent: true });
+          if (Array.isArray(refreshed.protocols)) return refreshed.protocols;
+        } catch (e) {}
+      }
+      return current;
     }
-    let all = loadLocal(LOCAL_PROTOCOLS_KEY, () => window.PP_SAMPLES ? window.PP_SAMPLES.getSampleProtocols() : []);
+    let all = loadLocal(LOCAL_PROTOCOLS_KEY, () => samples);
+    if (!all.some((p) => p.code === 'CRD-405')) {
+      const crd = samples.find((p) => p.code === 'CRD-405');
+      if (crd) { all.push(crd); saveLocal(LOCAL_PROTOCOLS_KEY, all); }
+    }
     if (!currentUser) return all;
-    return all.filter((p) => canAccess(currentUser, p.id));
+    return all.filter((p) => canAccess(currentUser, p.id, p.code));
   }
 
   async function seedProtocols(protocols) {

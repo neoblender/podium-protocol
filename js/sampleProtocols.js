@@ -566,6 +566,174 @@ window.PP_SAMPLES = (function () {
             }
           ]
         }
+      },
+      {
+        id: 'proto-crd-405',
+        code: 'CRD-405',
+        studyName: 'VALOR-HF',
+        title: 'VALOR-HF: Phase III Randomized, Double-Blind, Placebo-Controlled Outcomes Study of Selective Cardiac Myosin Modulator VGC-405 in Chronic Heart Failure (HFrEF)',
+        version: 'v2.0 (Final Locked Blueprint)',
+        status: 'Locked Blueprint',
+        phase: 'Phase III',
+        therapeuticArea: 'Cardiovascular / Heart Failure',
+        indication: 'Symptomatic Chronic Heart Failure with Reduced Ejection Fraction (HFrEF, LVEF <=40%)',
+        intervention: 'VGC-405 Oral Tablet (25 mg -> 50 mg BID Echo/PK Guided Titration) + GDMT',
+        sponsor: 'Vanguard Cardiometabolics, Inc.',
+        cro: 'Catalyst Cardiovascular CRO',
+        medicalLead: 'Dr. Marcus Vance, MD',
+        opsLead: 'Maya Lin',
+        targetLockDate: addDays(5),
+        targetIndIrbDate: addDays(18),
+        targetLpiDate: addDays(540),
+        sampleSizeN: 680,
+        treatmentDurationWeeks: 96,
+        targetSites: 42,
+        targetCountries: 4,
+        plannedCountries: ['United States', 'Canada', 'United Kingdom', 'Netherlands'],
+        controlArm: 'Matching Oral Placebo BID + Stable Background 4-Pillar GDMT (1:1 Stratified)',
+        primaryEndpoint: 'Time to First CEC-Adjudicated Cardiovascular Death or Worsening Heart Failure Event (HF Hospitalization or Urgent IV Diuretic HF Visit)',
+        secondaryEndpoints: [
+          'Change from Baseline to Week 24 in KCCQ Total Symptom Score (KCCQ-TSS)',
+          'Change from Baseline to Week 24 in Core Lab LV End-Systolic Volume Index (LVESVi)',
+          'Time to Cardiovascular Death',
+          'Total (First + Recurrent) HF Hospitalizations and CV Death (Lin-Wei-Yang-Ying Joint Model)'
+        ],
+        operationalRequirements: {
+          centralImaging: true,
+          coldChainMinus80: false,
+          unblindedPharmacist: false,
+          specialtyBiopsyLab: false,
+          ecoaProDevices: true,
+          companionDiagnostic: false
+        },
+        synopsis: {
+          rationale: 'Patients with chronic HFrEF (LVEF <=40%) remain at high residual risk of CV death and recurrent hospitalization despite 4-pillar GDMT. VGC-405 directly augments cardiac sarcomere contractility without raising intracellular calcium or myocardial oxygen demand.',
+          studyDesignSummary: 'Event-driven, randomized (1:1), double-blind, placebo-controlled Phase III outcomes study across 42 sites (N=680; 210 adjudicated primary events). Includes blinded Week 2/Week 6 trough PK + Core Lab LVEF IRT titration.',
+          primaryObjective: 'To demonstrate superiority of VGC-405 + GDMT compared with placebo + GDMT on time to first CEC-adjudicated CV death or worsening HF event.',
+          secondaryObjectives: [
+            'To assess improvement in KCCQ-TSS patient-reported HF symptoms at Week 24.',
+            'To evaluate reverse ventricular remodeling (LVESVi & LVEF by Echo Core Lab) at Week 24.',
+            'To evaluate recurrent HF hospitalizations and all-cause mortality.'
+          ],
+          populationSummary: 'Adults >=18 years with NYHA Class II–IV chronic HFrEF (LVEF <=40% by Echo Core Lab) and elevated NT-proBNP (>=600 pg/mL sinus rhythm; >=1200 pg/mL in atrial fibrillation) on stable GDMT >=4 weeks.',
+          dosingAndArms: 'Arm A: VGC-405 25 mg BID starting dose, titrated via blinded IRT at Week 6 to 50 mg BID if Week 2 trough <750 ng/mL and LVEF stable. Arm B: Matching Placebo BID with sham IRT titration.',
+          statisticalSummary: 'Event-driven target of 210 CEC-adjudicated primary endpoints across N=680 provides 90% power to detect HR = 0.64 (2-sided alpha = 0.05) with 1 interim DMC futility/efficacy review at 65% information.',
+          vendorAndFeasibilityNotes: [
+            'Echocardiography Core Lab: Mandatory phantom scan + sonographer certification pre-SIV; <=72h LVEF confirmation at Screening & Week 2.',
+            'Clinical Events Committee (CEC): Blinded cardiologist adjudication of all deaths, HF hospitalizations, and urgent IV diuretic visits.',
+            'Bioanalytical PK + IRT Integration: Automated HL7 trough concentration feed driving Week 6 blinded wallet assignment.'
+          ]
+        },
+        designEngine: {
+          proposedConcept: 'Event-driven Phase III HFrEF CV outcomes & KCCQ symptom study with blinded PK/Echo-guided titration on top of contemporary SGLT2i/ARNI GDMT.',
+          executiveSummary: 'Aligns directly with FDA 2019 Heart Failure Treatment Guidance and GALACTIC-HF / VICTORIA registrational precedent by combining CEC-adjudicated CV Death + Worsening HF (including urgent IV diuretic clinic/ED visits) with hierarchical KCCQ-TSS testing.',
+          benchmarks: {
+            typicalPrimaryEndpoint: 'Time to First CEC-Adjudicated CV Death or Worsening HF Event (HFH + Urgent HF Visit)',
+            secondaryAndExploratoryMeasures: ['KCCQ-TSS at Week 24', 'Recurrent HFH + CV Death', 'Core Lab LVESVi / NT-proBNP trajectory'],
+            medianSampleSizeRange: 'Event-driven 200–450 primary events depending on enrichment (recent HFH + NT-proBNP stratification)',
+            typicalTreatmentAndTotalDuration: '18–26 months median follow-up',
+            standardControlArm: 'Placebo BID on stable background ARNI/ACEi/ARB + Beta-blocker + MRA + SGLT2i'
+          },
+          approvalPrecedent: [
+            {
+              programOrDrug: 'Dapagliflozin — DAPA-HF (AstraZeneca)',
+              regulatoryOutcome: 'FDA & EMA Approved',
+              primaryEndpointUsed: 'Composite of CV Death, HF Hospitalization, or Urgent HF Visit Requiring IV Therapy',
+              durationAndSize: 'N = 4,744 · 18.2 months median',
+              keyLesson: 'Including adjudicated urgent outpatient/ED IV diuretic HF visits captured clinically meaningful decompensation without hospitalization bias.'
+            },
+            {
+              programOrDrug: 'Omecamtiv Mecarbil — GALACTIC-HF (Cytokinetics)',
+              regulatoryOutcome: 'Positive Primary Endpoint (Greatest Benefit in LVEF <=28% Subgroup)',
+              primaryEndpointUsed: 'Time to First HF Event or CV Death',
+              durationAndSize: 'N = 8,256 · 21.8 months median',
+              keyLesson: 'Stratifying by LVEF <=30% and automating blinded PK-guided titration prevented excessive plasma exposure and maximized contractility benefit.'
+            }
+          ],
+          pressureCheck: [
+            {
+              severity: 'warning',
+              dimension: 'AF NT-proBNP Enrichment Inflation',
+              finding: 'Atrial fibrillation intrinsically elevates NT-proBNP 2–3x independent of LV filling pressure; using a flat 600 pg/mL cutoff over-enrolls lower-risk AF patients.',
+              recommendation: 'Enforce rhythm-specific NT-proBNP thresholds (>=600 pg/mL sinus vs >=1200 pg/mL AF/flutter) and cap baseline AF at <=35% in IRT.'
+            }
+          ],
+          precedentTrials: []
+        },
+        decisions: [
+          {
+            id: 'dec-crd-1',
+            title: 'Cap Baseline Atrial Fibrillation Enrollment at <=35% in IRT',
+            section: 'Section 5.1 Inclusion #2 & IRT Randomization',
+            category: 'Endpoints & Stats',
+            priority: 'high',
+            ownerRole: 'VP Clinical Development',
+            ownerName: 'Dr. Marcus Vance',
+            ownerEmail: 'm.vance@vanguardcardio.com',
+            dueDate: addDays(3),
+            status: 'open',
+            conflictSummary: 'European sites report ~45% AF prevalence in HFrEF clinics; Biostats notes AF patients require >=1200 pg/mL NT-proBNP and have higher non-HF arrhythmia noise.',
+            sourceComments: ['Steering Committee Chair: "Cap AF at 35% + require NT-proBNP >=1200 pg/mL so true systolic pump failure drives events."'],
+            optionA: 'Require NT-proBNP >=1200 pg/mL for AF/flutter at Screening AND cap AF stratum at 35% via IRT.',
+            optionB: 'Require NT-proBNP >=1200 pg/mL without an IRT enrollment cap.',
+            aiRecommendation: 'Adopt Option A — mirrors DAPA-HF/VICTORIA enrichment discipline and protects primary hazard ratio power.',
+            recommendedChoice: 'optionA',
+            ruling: null
+          }
+        ],
+        eligibility: {
+          inclusion: [
+            '1. Adults >= 18 years with chronic NYHA Class II–IV Heart Failure and Central Echo Core Lab LVEF <= 40%.',
+            '2. NT-proBNP >= 600 pg/mL in sinus rhythm (>= 400 pg/mL if HFH within 12 months) or >= 1200 pg/mL if atrial fibrillation/flutter.',
+            '3. Stable background 4-pillar GDMT for >= 4 weeks prior to randomization.'
+          ],
+          exclusion: [
+            '1. Acute decompensated HF requiring IV inotropes or mechanical support within 14 days.',
+            '2. ACS, stroke, PCI, CABG, or CRT implantation within 90 days prior to Screening.',
+            '3. eGFR < 25 mL/min/1.73m2 or symptomatic hypotension (SBP < 90 mmHg).'
+          ]
+        },
+        soa: {
+          visits: [
+            { id: 'c_scr', label: 'Screening', window: 'Day -21 to -1', patientHours: 3.5, bloodMl: 28 },
+            { id: 'c_d1', label: 'Day 1 (Rand)', window: 'Day 1', patientHours: 2.5, bloodMl: 22 },
+            { id: 'c_w2', label: 'Week 2 PK/Echo', window: 'Day 14 (+/-2d)', patientHours: 2.5, bloodMl: 18 },
+            { id: 'c_w6', label: 'Week 6 Titration', window: 'Day 42 (+/-3d)', patientHours: 2.5, bloodMl: 22 },
+            { id: 'c_w24', label: 'Week 24 Remodel', window: 'Day 168 (+/-7d)', patientHours: 3.5, bloodMl: 28 }
+          ],
+          rows: [
+            { proc: '2D/3D Transthoracic Echocardiogram (Core Lab)', category: 'Central Echo', cells: ['X', '', 'X', 'X', 'X'], footnote: 'a' },
+            { proc: 'Central NT-proBNP, hs-Troponin T & Chemistry', category: 'Central Lab', cells: ['X', 'X', 'X', 'X', 'X'], footnote: '' },
+            { proc: 'Blinded Trough VGC-405 PK Sample (IRT Titration)', category: 'PK / IRT', cells: ['', '', 'X', 'X', ''], footnote: 'b' },
+            { proc: 'KCCQ-23 & EQ-5D-5L Patient ePRO', category: 'eCOA', cells: ['X', 'X', '', 'X', 'X'], footnote: '' }
+          ],
+          footnotes: {
+            a: 'DICOM uploaded within 24h to Echo Core Lab; Screening LVEF <=40% required prior to IRT randomization.',
+            b: 'Pre-dose morning trough draw feeds blinded IRT Week 6 wallet titration.'
+          }
+        },
+        stressTest: {
+          amendmentRiskScore: 19,
+          riskRating: 'Low',
+          executiveTakeaway: 'Well-harmonized HFrEF outcomes protocol; automated PK + Echo IRT titration and rhythm-stratified NT-proBNP cutoffs eliminate the top two historical HFrEF amendment triggers.',
+          findings: []
+        },
+        qcChecks: {
+          qcReadinessPct: 98,
+          summary: 'All ICH M11 sections, SoA visit windows, and CEC adjudication triggers aligned.',
+          checks: [
+            {
+              id: 'qc_crd_1',
+              severity: 'pass',
+              category: 'SoA vs. Protocol Body',
+              locationA: 'Section 6.2 Blinded IRT Titration',
+              locationB: 'SoA — Week 2 & Week 6 PK/Echo Rows',
+              discrepancy: 'Trough PK & Core Lab Echo windows match 100% between Section 6.2 and SoA.',
+              suggestedFix: 'Pass — ready for downstream execution.',
+              resolved: true
+            }
+          ]
+        }
       }
     ];
   }

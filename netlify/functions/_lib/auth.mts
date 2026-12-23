@@ -244,15 +244,20 @@ export function isAdmin(user: AuthUser | null): boolean {
   return Boolean(user && user.role === "admin");
 }
 
-export function canAccessProtocol(user: AuthUser | null, protocolId: string): boolean {
-  if (!user || !protocolId) return false;
+export function canAccessProtocol(user: AuthUser | null, protocolId: string, protocolCode = ""): boolean {
+  if (!user || (!protocolId && !protocolCode)) return false;
   if (user.role === "admin" || user.allowedProtocolIds === null) return true;
-  return user.allowedProtocolIds.includes(String(protocolId));
+  const up = user.allowedProtocolIds.map((x) => String(x || "").trim().toUpperCase());
+  const idUp = String(protocolId || "").trim().toUpperCase();
+  const codeUp = String(protocolCode || "").trim().toUpperCase();
+  if (idUp && up.includes(idUp)) return true;
+  if (codeUp && up.includes(codeUp)) return true;
+  if (idUp.startsWith("PROTO-") && up.includes(idUp.slice(6))) return true;
+  return false;
 }
 
 export function filterPermittedProtocols<T extends Record<string, unknown>>(user: AuthUser | null, list: T[]): T[] {
   if (!user) return [];
   if (user.role === "admin" || user.allowedProtocolIds === null) return list;
-  const set = new Set(user.allowedProtocolIds);
-  return list.filter((p) => set.has(String(p.id || "")));
+  return list.filter((p) => canAccessProtocol(user, String(p.id || ""), String(p.code || "")));
 }
