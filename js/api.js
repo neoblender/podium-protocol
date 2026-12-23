@@ -9,7 +9,32 @@ window.PP_API = (function () {
   const LOCAL_PROTOCOLS_KEY = 'podium_protocol_workspace_v1';
 
   let mode = 'detecting';
+  let peerSsoToken = '';
   let envStatus = { resendConfigured: false, aiConfigured: false };
+
+  function decorateSuiteUrl(rawUrl) {
+    if (!peerSsoToken || !rawUrl) return rawUrl;
+    try {
+      const u = new URL(rawUrl);
+      if (/\.netlify\.app$/i.test(u.hostname) && !u.searchParams.has('sso')) {
+        u.searchParams.set('sso', peerSsoToken);
+        return u.toString();
+      }
+    } catch (e) {}
+    return rawUrl;
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      if (!peerSsoToken || !e.target || !e.target.closest) return;
+      const a = e.target.closest('a[href]');
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (/^https:\/\/(podium-[a-z0-9-]+|sitepulse-ssu)\.netlify\.app/i.test(href)) {
+        a.href = decorateSuiteUrl(href);
+      }
+    }, true);
+  }
 
   function getDefaultUsers() {
     return [
@@ -130,6 +155,7 @@ window.PP_API = (function () {
         if (resp.ok && (resp.headers.get('content-type') || '').includes('application/json')) {
           const data = await resp.json();
           mode = 'netlify';
+          if (data.peerSsoToken) peerSsoToken = data.peerSsoToken;
           envStatus = data.envStatus || envStatus;
           return { mode: 'netlify', user: data.user || null, needsSetup: Boolean(data.needsSetup), envStatus };
         }
@@ -160,6 +186,7 @@ window.PP_API = (function () {
   async function login(email, password) {
     if (mode === 'netlify') {
       const res = await apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }), busyLabel: 'Signing in...' });
+      if (res.peerSsoToken) peerSsoToken = res.peerSsoToken;
       return res.user;
     }
     const users = loadLocal(LOCAL_USERS_KEY, getDefaultUsers);
@@ -193,6 +220,7 @@ window.PP_API = (function () {
   async function exchangeSso(ssoToken) {
     if (mode === 'netlify') {
       const res = await apiFetch('/api/auth/sso-exchange', { method: 'POST', body: JSON.stringify({ ssoToken }), busyLabel: 'Signing in via Cadence SSO...' });
+      if (res.peerSsoToken) peerSsoToken = res.peerSsoToken;
       return res.user;
     }
     throw new Error('Local mode');
@@ -489,6 +517,7 @@ window.PP_API = (function () {
     setupAdmin,
     login,
     logout,
+    decorateSuiteUrl,
     exchangeHandoff,
     exchangeSso,
     sendSupportMessage,

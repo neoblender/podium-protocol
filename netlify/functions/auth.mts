@@ -56,6 +56,80 @@ function verifySuiteSsoToken(rawToken: string): Record<string, unknown> | null {
   }
 }
 
+function signPeerSsoToken(opts: {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  organization: string;
+  isAdmin: boolean;
+  isReadOnly?: boolean;
+  studyCodes?: string[] | null;
+}): string {
+  const secret = (Netlify.env.get("CADENCE_SSO_SECRET") || "").trim() || "cadence-clinical-suite-sso-key-2026";
+  const payload = {
+    sub: opts.id,
+    email: opts.email,
+    firstName: opts.firstName,
+    lastName: opts.lastName,
+    organization: opts.organization || "Cadence Clinical",
+    suiteRole: opts.isAdmin ? "super_admin" : (opts.isReadOnly ? "viewer" : "member"),
+    modules: { source: true, protocol: true, compliance: true, manuals: true, select: true, activate: true, tmf: true },
+    studyCodes: opts.isAdmin ? null : (opts.studyCodes && opts.studyCodes.length > 0 ? opts.studyCodes : null),
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 43200,
+    nonce: crypto.randomBytes(8).toString("hex"),
+  };
+  const bodyB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto.createHmac("sha256", secret).update(bodyB64).digest("base64url");
+  return `${bodyB64}.${sig}`;
+}
+
+async function verifyViaCadenceAdminLogin(email: string, password: string): Promise<{
+  email: string;
+  firstName: string;
+  lastName: string;
+  organization: string;
+  suiteRole: string;
+  studyCodes: string[] | null;
+} | null> {
+  try {
+    const resp = await fetch("https://cadenceclinical-admin.netlify.app/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as Record<string, unknown>;
+    const u = (data.user || {}) as Record<string, unknown>;
+    const suiteRole = String(u.suiteRole || "member");
+    const mods = (u.modules || {}) as Record<string, unknown>;
+    if (suiteRole !== "super_admin" && !mods.protocol) return null;
+
+    let studyCodes: string[] | null = null;
+    const launchUrls = (data.launchUrls || {}) as Record<string, string>;
+    if (launchUrls.protocol && suiteRole !== "super_admin") {
+      try {
+        const sso = new URL(launchUrls.protocol).searchParams.get("sso") || "";
+        const claims = verifySuiteSsoToken(sso);
+        if (claims && Array.isArray(claims.studyCodes)) {
+          studyCodes = (claims.studyCodes as unknown[]).map((c) => String(c || "").trim()).filter(Boolean);
+        }
+      } catch { /* ignore */ }
+    }
+    return {
+      email: String(u.email || email).trim().toLowerCase(),
+      firstName: String(u.firstName || "User"),
+      lastName: String(u.lastName || ""),
+      organization: String(u.companyName || "Cadence Clinical"),
+      suiteRole,
+      studyCodes,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default async (req: Request, _context: Context) => {
   const url = new URL(req.url);
   const path = url.pathname;
@@ -73,8 +147,21 @@ export default async (req: Request, _context: Context) => {
       const countRows = await db.sql`SELECT COUNT(*)::int AS cnt FROM users`;
       const totalUsers = Number((countRows[0] as Record<string, unknown>)?.cnt || 0);
       const user = totalUsers > 0 ? await getCurrentUser(req) : null;
+      const peerSsoToken = user
+        ? signPeerSsoToken({
+            id: user.id,
+            email: user.email,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            organization: user.organization,
+            isAdmin: user.role === "admin",
+            isReadOnly: user.role === "read_only",
+            studyCodes: user.allowedProtocolIds,
+          })
+        : "";
       return jsonResponse({
         user,
+        peerSsoToken,
         needsSetup: totalUsers === 0,
         envStatus: {
           resendConfigured: Boolean((Netlify.env.get("RESEND_API_KEY") || "").trim()),
@@ -124,21 +211,32 @@ export default async (req: Request, _context: Context) => {
         SELECT id, email, password_hash, first_name, last_name, role, organization, active, allowed_protocol_ids
         FROM users WHERE LOWER(email) = ${email} LIMIT 1
       `;
-      if (!rows || rows.length === 0) {
-        const countRows = await db.sql`SELECT COUNT(*)::int AS cnt FROM users`;
-        if (Number((countRows[0] as Record<string, unknown>)?.cnt || 0) === 0) {
-          return jsonResponse(
-            { error: "First-time setup needed: open https://podium-protocol.netlify.app once to create your Admin account!" },
-            401,
-            corsHeaders
-          );
+      let r: Record<string, unknown> | null = rows && rows.length > 0 ? (rows[0] as Record<string, unknown>) : null;
+      if (r && !r.active) return jsonResponse({ error: "This account has been deactivated." }, 403, corsHeaders);
+      const localValid = Boolean(r && verifyPassword(password, String(r.password_hash || "")));
+      if (!localValid) {
+        const fed = await verifyViaCadenceAdminLogin(email, password);
+        if (!fed) return jsonResponse({ error: "Invalid email or password." }, 401, corsHeaders);
+        const desiredRole = fed.suiteRole === "super_admin" ? "admin" : (fed.suiteRole === "viewer" ? "read_only" : "protocol_lead");
+        const allowedIds = desiredRole === "admin" ? null : (fed.studyCodes && fed.studyCodes.length > 0 ? fed.studyCodes : null);
+        const allowedJson = allowedIds ? JSON.stringify(allowedIds) : null;
+        const pwHash = hashPassword(password);
+        if (r) {
+          const eid = String(r.id);
+          await db.sql`
+            UPDATE users SET password_hash = ${pwHash}, first_name = ${fed.firstName}, last_name = ${fed.lastName},
+            organization = ${fed.organization}, role = ${desiredRole}, allowed_protocol_ids = ${allowedJson}::jsonb,
+            active = TRUE, last_login_at = NOW() WHERE id = ${eid}
+          `;
+          r = { id: eid, email: fed.email, first_name: fed.firstName, last_name: fed.lastName, role: desiredRole, organization: fed.organization, active: true, allowed_protocol_ids: allowedIds };
+        } else {
+          const nid = "usr-" + crypto.randomUUID();
+          await db.sql`
+            INSERT INTO users (id, email, password_hash, first_name, last_name, role, organization, active, allowed_protocol_ids, last_login_at)
+            VALUES (${nid}, ${fed.email}, ${pwHash}, ${fed.firstName}, ${fed.lastName}, ${desiredRole}, ${fed.organization}, ${true}, ${allowedJson}::jsonb, NOW())
+          `;
+          r = { id: nid, email: fed.email, first_name: fed.firstName, last_name: fed.lastName, role: desiredRole, organization: fed.organization, active: true, allowed_protocol_ids: allowedIds };
         }
-        return jsonResponse({ error: "Invalid email or password." }, 401, corsHeaders);
-      }
-      const r = rows[0] as Record<string, unknown>;
-      if (!r.active) return jsonResponse({ error: "This account has been deactivated." }, 403, corsHeaders);
-      if (!verifyPassword(password, String(r.password_hash || ""))) {
-        return jsonResponse({ error: "Invalid email or password." }, 401, corsHeaders);
       }
 
       const userId = String(r.id);
@@ -154,13 +252,23 @@ export default async (req: Request, _context: Context) => {
         active: true,
         allowedProtocolIds: parseAllowedProtocolIds(role, r.allowed_protocol_ids),
       };
+      const peerSsoToken = signPeerSsoToken({
+        id: userId,
+        email: userObj.email,
+        firstName: userObj.firstName,
+        lastName: userObj.lastName,
+        organization: userObj.organization,
+        isAdmin: role === "admin",
+        isReadOnly: role === "read_only",
+        studyCodes: userObj.allowedProtocolIds,
+      });
 
       if (issueHandoff) {
         const handoffToken = await createAuthHandoffToken(userId);
-        return jsonResponse({ handoffToken, user: userObj }, 200, corsHeaders);
+        return jsonResponse({ handoffToken, user: userObj, peerSsoToken }, 200, corsHeaders);
       }
       const token = await createSession(userId);
-      return jsonResponse({ user: userObj }, 200, { ...corsHeaders, "set-cookie": buildSessionCookieHeader(token, req) });
+      return jsonResponse({ user: userObj, peerSsoToken }, 200, { ...corsHeaders, "set-cookie": buildSessionCookieHeader(token, req) });
     }
 
     if (path === "/api/auth/logout" && req.method === "POST") {
@@ -320,9 +428,20 @@ export default async (req: Request, _context: Context) => {
       }
 
       const sessionToken = await createSession(userId);
+      const peerSsoToken = signPeerSsoToken({
+        id: userId,
+        email,
+        firstName,
+        lastName,
+        organization,
+        isAdmin: finalRole === "admin",
+        isReadOnly: finalRole === "read_only",
+        studyCodes: allowedIds,
+      });
       return jsonResponse(
         {
           user: { id: userId, email, firstName, lastName, role: finalRole, organization, active: true, allowedProtocolIds: allowedIds },
+          peerSsoToken,
         },
         200,
         { "set-cookie": buildSessionCookieHeader(sessionToken, req) }

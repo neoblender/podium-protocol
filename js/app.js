@@ -2611,17 +2611,17 @@
       const bp = buildCanonicalBlueprintPacket(p);
       try { await navigator.clipboard.writeText(JSON.stringify(bp, null, 2)); } catch (e) {}
       const encoded = toBase64UrlUtf8(bp);
-      window.open(`${SOURCE_PROD_URL}/?ingestBlueprint=${encodeURIComponent(encoded)}`, '_blank', 'noopener');
-      showToast('Filing locked Protocol Blueprint into Podium Source (USDM Hub)!');
+      window.open(window.PP_API.decorateSuiteUrl(`${SOURCE_PROD_URL}/?ingestBlueprint=${encodeURIComponent(encoded)}`), '_blank', 'noopener');
+      showToast('Filing locked Protocol Blueprint into Podium Source (USDM Hub) via SSO!');
     });
 
     container.querySelector('#btn-push-activate')?.addEventListener('click', async () => {
       const bp = buildCanonicalBlueprintPacket(p);
       try { await navigator.clipboard.writeText(JSON.stringify(bp, null, 2)); } catch (e) {}
       const encoded = toBase64UrlUtf8(bp);
-      const targetUrl = `${ACTIVATE_PROD_URL}/?blueprint=${encodeURIComponent(encoded)}`;
+      const targetUrl = window.PP_API.decorateSuiteUrl(`${ACTIVATE_PROD_URL}/?blueprint=${encodeURIComponent(encoded)}`);
       window.open(targetUrl, '_blank', 'noopener');
-      showToast('Opening Podium Activate with your Study Blueprint pre-loaded!');
+      showToast('Opening Podium Activate via SSO with your Study Blueprint pre-loaded!');
     });
   }
 
