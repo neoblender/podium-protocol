@@ -448,6 +448,22 @@ export default async (req: Request, _context: Context) => {
       );
     }
 
+    if (path === "/api/auth/sync-local-profile" && req.method === "POST") {
+      const user = await getCurrentUser(req);
+      if (!user) return jsonResponse({ error: "Unauthorized" }, 401);
+      const b = (await req.json().catch(() => ({}))) as Record<string, string>;
+      const firstName = String(b.firstName || "").trim();
+      const lastName = String(b.lastName || "").trim();
+      const newPassword = String(b.newPassword || "");
+      if (firstName && lastName) {
+        await db.sql`UPDATE users SET first_name = ${firstName}, last_name = ${lastName} WHERE id = ${user.id}`;
+      }
+      if (newPassword && newPassword.length >= 8) {
+        await db.sql`UPDATE users SET password_hash = ${hashPassword(newPassword)} WHERE id = ${user.id}`;
+      }
+      return jsonResponse({ ok: true });
+    }
+
     return jsonResponse({ error: "Method not allowed" }, 405);
   } catch (err) {
     return jsonResponse({ error: err instanceof Error ? err.message : "Server error" }, 500, corsHeaders);
@@ -464,5 +480,6 @@ export const config: Config = {
     "/api/auth/accept-invite",
     "/api/auth/exchange-handoff",
     "/api/auth/sso-exchange",
+    "/api/auth/sync-local-profile",
   ],
 };

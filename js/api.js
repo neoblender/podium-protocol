@@ -511,6 +511,7 @@ window.PP_API = (function () {
   return {
     init,
     getMode,
+    getPeerSsoToken: () => peerSsoToken,
     onBusyChange,
     beginBusy,
     endBusy,
